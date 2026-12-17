@@ -1,4 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Roboto:wght@400;700&display=swap');
+/* Polices servies par le client (paquets @fontsource, licence OFL) : rien à
+   télécharger au lancement, l'exécutable les garde hors ligne. */
+@import '@fontsource/black-ops-one/400.css';
+@import '@fontsource/roboto/400.css';
+@import '@fontsource/roboto/700.css';
 
 :root {
   --kraft: #c69c6d;
