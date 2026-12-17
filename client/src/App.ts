@@ -1,33 +1,50 @@
 import { CONNECTION_MODE, SERVER_URL, type ConnectionMode } from './config';
 import type { AppEventBus, AppEvents } from './core/AppEvents';
 import { EventBus } from './core/EventBus';
-import { gameSessionScenario } from './mocks/fixtures/game-session.fixture';
 import { bridgeConnection } from './network/connectionBridge';
 import type { IGameConnection } from './network/IGameConnection';
-import { MockServerAdapter } from './network/MockServerAdapter';
 import { WebSocketClient } from './network/WebSocketClient';
 import { GameState } from './state/GameState';
 
 /**
  * Choisit la connexion au serveur de jeu. C'est le seul endroit du client qui
  * sait laquelle est utilisée : les couches ne voient que `IGameConnection`.
+ *
+ * Le serveur simulé et son scénario ne sont chargés (`import()`) qu'en mode mock. Vite
+ * remplace `import.meta.env.VITE_CONNECTION_MODE` par sa valeur au build : hors mode mock,
+ * la condition est fausse d'avance et ils sont retirés du build, donc de l'exécutable.
+ *
+ * @param mode Connexion voulue : celle que désigne la configuration par défaut.
+ * @throws Error (promesse rejetée) en mode mock, si le client n'a pas été lancé ou construit
+ *   en mode mock (`npm run dev:mock`, `vite build --mode mock`).
  */
-export function createConnection(mode: ConnectionMode): IGameConnection {
-  switch (mode) {
-    case 'mock':
-      return new MockServerAdapter(gameSessionScenario);
-    case 'server':
-      return new WebSocketClient(SERVER_URL);
+export async function createConnection(
+  mode: ConnectionMode = CONNECTION_MODE,
+): Promise<IGameConnection> {
+  if (mode === 'server') {
+    return new WebSocketClient(SERVER_URL);
   }
+  // Comparaison écrite en toutes lettres : c'est elle que Vite sait évaluer au build.
+  if (import.meta.env.VITE_CONNECTION_MODE === 'mock') {
+    const [{ MockServerAdapter }, { gameSessionScenario }] = await Promise.all([
+      import('./network/MockServerAdapter'),
+      import('./mocks/fixtures/game-session.fixture'),
+    ]);
+    return new MockServerAdapter(gameSessionScenario);
+  }
+  throw new Error(
+    "Le serveur simulé n'est pas dans ce build : lancer `npm run dev:mock` " +
+      'ou construire avec `vite build --mode mock`.',
+  );
 }
 
 /**
  * Assemblage de l'application : crée le bus d'événements et l'état de la partie,
- * choisit la connexion et les relie. Les couches reçoivent `bus` (et lisent
+ * puis les relie à la connexion reçue. Les couches reçoivent `bus` (et lisent
  * `state`) ; elles ne se connaissent pas entre elles.
  *
  * @example
- * const app = new App();
+ * const app = new App(await createConnection());
  * app.bus.on('server:LOBBY_STATUS', ({ players }) => console.log(players));
  * await app.start();
  */
@@ -46,10 +63,10 @@ export class App {
   private connectionOpened = false;
 
   /**
-   * @param connection Connexion à utiliser ; par défaut celle que désigne la configuration
-   *   (`CONNECTION_MODE`). Un test fournit la sienne.
+   * @param connection Connexion à utiliser : celle de `createConnection()` au démarrage du
+   *   client, la sienne dans un test.
    */
-  constructor(connection: IGameConnection = createConnection(CONNECTION_MODE)) {
+  constructor(connection: IGameConnection) {
     this.connection = connection;
   }
 

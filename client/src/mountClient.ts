@@ -32,7 +32,7 @@ export interface MountOptions {
  *   rien n'est alors monté, et la connexion n'est pas ouverte.
  *
  * @example
- * void mountClient(document, new App());
+ * void mountClient(document, new App(await createConnection()));
  */
 export function mountClient(page: ParentNode, app: App, options: MountOptions = {}): Promise<void> {
   const elements = findPageElements(page);
