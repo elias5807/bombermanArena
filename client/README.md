@@ -75,9 +75,12 @@ Points à connaître :
 
 - Le port de développement est fixé à `5173` (`vite.config.ts`, `strictPort`) :
   Tauri charge cette URL exacte, un autre port donnerait une fenêtre blanche.
-- La politique de sécurité est désactivée pour l'instant (`"csp": null` dans
-  `src-tauri/tauri.conf.json`). Si elle est activée plus tard, elle devra autoriser la
-  connexion au serveur (`connect-src ws://...`), sinon le WebSocket sera bloqué.
+- La politique de sécurité (`security.csp` dans `src-tauri/tauri.conf.json`) est stricte :
+  scripts, styles, images et polices viennent du client lui-même, et seules les connexions
+  WebSocket (`ws:`, `wss:`) sortent, vers n'importe quel serveur. Une ressource d'un autre site
+  (police, image, script) y est bloquée : la servir depuis le client.
+- Les polices (Black Ops One, Roboto) sont des dépendances du client (`@fontsource/*`),
+  importées par `src/style.css` : rien n'est téléchargé au lancement.
 - Les icônes (`src-tauri/icons/`) sont celles générées par défaut : à remplacer.
 - Le Cargo.lock est versionné (`src-tauri/Cargo.lock`) : c'est une application,
   pas une bibliothèque, et la CI doit compiler les mêmes versions que nous.
@@ -125,8 +128,9 @@ Points à connaître :
   d'initialiser le rendu ») et réessaie à la partie suivante ; rien n'est affiché à l'écran.
   PixiJS propose un moteur de repli Canvas 2D (`preference: ['webgl', 'canvas']`), non activé
   pour l'instant.
-- Si la politique de sécurité (`csp`) de Tauri est activée plus tard, PixiJS exigera
-  `'unsafe-eval'` ou l'import de `pixi.js/unsafe-eval`, en plus de l'autorisation du WebSocket.
+- La politique de sécurité de Tauri interdit `eval` : `PixiRenderer.ts` importe donc
+  `pixi.js/unsafe-eval`, qui remplace le code que PixiJS génère (shaders, uniformes), et la CSP
+  n'a pas besoin de `'unsafe-eval'`. Cet import doit rester avant tout démarrage de PixiJS.
 
 ## Architecture
 
@@ -345,12 +349,12 @@ Points à connaître :
 
 ## Assemblage (`App.ts`)
 
-`src/App.ts` est le seul endroit qui crée le bus et qui choisit la connexion. Il les relie
-dans les deux sens, puis ouvre la connexion ; `src/mountClient.ts` y branche l'interface (voir
-« Interface » plus bas).
+`src/App.ts` est le seul endroit qui crée le bus et qui choisit la connexion
+(`createConnection`). `App` relie le bus à la connexion qu'il reçoit, dans les deux sens, puis
+ouvre la connexion ; `src/mountClient.ts` y branche l'interface (voir « Interface » plus bas).
 
 ```ts
-const app = new App(); // connexion choisie par la configuration
+const app = new App(await createConnection()); // connexion choisie par la configuration
 app.bus.on('server:LOBBY_STATUS', ({ players }) => console.log(players)); // avant start()
 await app.start();
 // ...
@@ -363,16 +367,16 @@ app.stop();
 | `app.state`                | `GameState` : joueur local, joueurs de la partie, fin de partie              |
 | `app.start()`              | Pose le pont connexion ↔ bus, ouvre la connexion, publie `connection:opened` |
 | `app.stop()`               | Défait le pont, ferme la connexion, publie `connection:closed`               |
-| `createConnection(mode)`   | Le point de choix entre serveur simulé et serveur réel                       |
+| `createConnection(mode?)`  | Asynchrone : choisit le serveur simulé ou réel, `CONNECTION_MODE` par défaut |
 | `network/connectionBridge` | Le pont : message reçu → `server:<TYPE>` ; `input:*` → message               |
 
 La connexion se règle avec la variable `VITE_CONNECTION_MODE`, lue dans `src/config.ts` au
 lancement de Vite (`npm run dev`, `npm run build`) :
 
-| Valeur   | Connexion                                                                     | Utilisée par                          |
-| -------- | ----------------------------------------------------------------------------- | ------------------------------------- |
-| `server` | Par défaut : `WebSocketClient`, vers le serveur réel à l'adresse `SERVER_URL` | `npm run dev`, `npm run build`, Tauri |
-| `mock`   | `MockServerAdapter`, qui rejoue le scénario `game-session` (hors ligne)       | `npm run dev:mock` (`.env.mock`)      |
+| Valeur   | Connexion                                                                     | Utilisée par                                               |
+| -------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `server` | Par défaut : `WebSocketClient`, vers le serveur réel à l'adresse `SERVER_URL` | `npm run dev`, `npm run build`, Tauri                      |
+| `mock`   | `MockServerAdapter`, qui rejoue le scénario `game-session` (hors ligne)       | `npm run dev:mock`, `vite build --mode mock` (`.env.mock`) |
 
 Pour changer de mode sans modifier le dépôt : une variable du shell, ou un fichier
 `client/.env.local` (ignoré par Git). Un fichier propre à un mode (`.env.mock`) passe avant
@@ -395,14 +399,20 @@ Points à connaître :
   L'application revient à l'arrêt, et `start()` ouvre une connexion neuve. Le mock ne se coupe
   jamais de lui-même.
 - Le mode par défaut est `server`, y compris dans l'exécutable produit par `npm run tauri build`.
+- Le serveur simulé et ses scénarios ne sont chargés (`import()`) qu'en mode mock
+  (`VITE_CONNECTION_MODE=mock`) : `npm run build` et l'exécutable ne les contiennent pas,
+  `vite build --mode mock` les garde. `createConnection('mock')` dans un build qui ne les
+  contient pas rejette sa promesse, avec un message qui renvoie à `npm run dev:mock`.
+  `tests/integration/build.test.ts` construit le client dans les deux modes et le vérifie.
 - Pour tester une couche, lui donner un `EventBus<AppEvents>` neuf ; pour tester l'assemblage,
   passer sa propre connexion : `new App(new MockServerAdapter(lobbyScenario))`. Voir
   `tests/integration/app-wiring.test.ts`.
 
 ### Interface (`mountClient.ts`)
 
-`src/main.ts` se contente d'appeler `mountClient(document, new App())`, qui branche sur le bus les
-modules qui tiennent la page à jour, puis appelle `app.start()` :
+`src/main.ts` se contente d'appeler `createConnection()`, puis
+`mountClient(document, new App(connection))`, qui branche sur le bus les modules qui tiennent la
+page à jour, puis appelle `app.start()` :
 
 | Module                  | Rôle                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------- |
@@ -437,7 +447,8 @@ En place : l'outillage, l'`EventBus` et son catalogue d'événements, les deux c
 (`WebSocketClient` vers le serveur réel, `MockServerAdapter` hors ligne) reliées au bus par
 `App.ts`, l'état de la partie (`GameState`), le clavier (`KeyboardInput`), les écrans branchés
 sur le bus (connexion, salon, partie avec HUD et chrono, fin de partie, aide) et le rendu PixiJS
-de l'état envoyé par le serveur (`GameView`, `GameScene`). `mountClient.ts` assemble le tout.
+de l'état envoyé par le serveur (`GameView`, `GameScene`). `mountClient.ts` assemble le tout ;
+l'exécutable Tauri a une politique de sécurité stricte et ne contient pas le serveur simulé.
 
 Limites connues, décrites plus haut :
 
@@ -446,6 +457,5 @@ Limites connues, décrites plus haut :
   **provisoires**, faute de message du serveur ;
 - le mock ne répond ni aux déplacements ni aux bombes du joueur local ;
 - sans WebGL, le plateau ne s'affiche pas (pas de repli Canvas 2D) ;
-- côté Tauri, la politique de sécurité est désactivée (`csp` à `null`) et les icônes sont
-  celles par défaut ;
+- les icônes de l'application Tauri sont celles générées par défaut ;
 - le pipeline CI du client reste à mettre en place par le pôle DevOps & Qualité.
