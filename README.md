@@ -123,7 +123,7 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 | `JOIN_LOBBY` | `{ playerName: string }` | Demande d'entrée dans la salle d'attente |
 | `MOVE` | `{ playerId: string, direction: 'up'\|'down'\|'left'\|'right' }` | Intention de déplacement |
 | `PLACE_BOMB` | `{ playerId: string }` | Intention de poser une bombe |
-| `START_GAME` | `{}` | Demande de lancement de partie pour tous |
+| `START_GAME` | `{}` | Demande de lancement ou de relance, refusée à moins de 2 joueurs |
 
 ### Messages Serveur → Client
 
@@ -136,6 +136,8 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 | `POSITION_UPDATED` | `{ playerId, col, row, direction }` | Position autoritaire validée, diffusée à tous |
 | `BOMB_PLACED` | `{ bombId, playerId, col, row }` | Diffuse la pose d'une bombe sur la grille |
 | `BOMB_EXPLODED` | `{ bombId, affectedCells, destroyedBricks, eliminatedPlayers }` | Résultat de l'explosion, briques détruites et éliminations |
+| `GAME_OVER` | `{ winnerId, scores }` | Fin de partie décidée par le serveur ; `winnerId` vaut `null` en cas d'égalité |
+| `JOIN_REJECTED` | `{ reason: 'lobby_full'\|'game_in_progress' }` | Entrée refusée, envoyé au seul client concerné |
 
 ### Tester manuellement avec `wscat`
 Dans un terminal séparé :

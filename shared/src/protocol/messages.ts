@@ -106,6 +106,27 @@ export interface GameStateMessage {
   map?: number[][];
 }
 
+/**
+ * Message diffusé à la fin d'une partie, décidée par le serveur : il reste au plus un joueur en vie.
+ */
+export interface GameOverMessage {
+  type: 'GAME_OVER';
+  /** Le survivant, ou `null` si les derniers joueurs ont été éliminés ensemble (égalité). */
+  winnerId: string | null;
+  scores: { playerId: string; score: number }[];
+}
+
+/** Raison pour laquelle le serveur refuse un `JOIN_LOBBY`. */
+export type JoinRejectionReason = 'lobby_full' | 'game_in_progress';
+
+/**
+ * Réponse à un `JOIN_LOBBY` refusé, envoyée au seul client concerné. Il peut réessayer.
+ */
+export interface JoinRejectedMessage {
+  type: 'JOIN_REJECTED';
+  reason: JoinRejectionReason;
+}
+
 export type ServerMessage =
   | PlayerJoinedMessage
   | LobbyStatusMessage
@@ -113,5 +134,7 @@ export type ServerMessage =
   | PositionUpdatedMessage
   | GameStateMessage
   | BombPlacedMessage
-  | BombExplodedMessage;
+  | BombExplodedMessage
+  | GameOverMessage
+  | JoinRejectedMessage;
 

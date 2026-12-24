@@ -44,6 +44,10 @@ export function bridgeConnection(connection: IGameConnection, bus: AppEventBus):
         bus.emit('session:joined', { playerId: ownPlayerId });
       }
 
+      if (message.type === 'JOIN_REJECTED') {
+        awaitingOwnJoin = false;
+      }
+
       bus.emit(`server:${message.type}`, message);
     }),
 

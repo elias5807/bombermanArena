@@ -25,7 +25,8 @@ describe('GameTimer', () => {
   let timer: GameTimer;
 
   const start = () => bus.emit('server:GAME_STARTED', { type: 'GAME_STARTED', players: ['p1'] });
-  const gameOver = () => bus.emit('state:gameOver', { winnerId: null, outcome: 'draw' });
+  const gameOver = () =>
+    bus.emit('state:gameOver', { winnerId: null, outcome: 'draw', scores: [] });
 
   beforeEach(() => {
     vi.useFakeTimers();

@@ -1,11 +1,14 @@
 import type { AppEventBus, AppEvents } from '../core/AppEvents';
 import type { PlayerInfo } from '../state/GameState';
+import { MIN_PLAYERS_TO_START } from './lobbyList';
+
+type GameOver = AppEvents['state:gameOver'];
 
 /** Ce qu'il faut savoir d'un joueur pour nommer le gagnant. */
 type NamedPlayer = Pick<PlayerInfo, 'playerId' | 'name'>;
 
 /** Texte de l'encart de fin de partie. */
-export interface GameOverMessage {
+export interface GameOverText {
   title: string;
   message: string;
 }
@@ -16,9 +19,9 @@ export interface GameOverMessage {
  * vient d'un autre joueur.
  */
 export function describeGameOver(
-  { winnerId, outcome }: AppEvents['state:gameOver'],
+  { winnerId, outcome }: Pick<GameOver, 'winnerId' | 'outcome'>,
   players: readonly NamedPlayer[],
-): GameOverMessage {
+): GameOverText {
   switch (outcome) {
     case 'victory':
       return { title: 'Victoire !', message: 'Vous êtes le dernier joueur en vie.' };
@@ -36,9 +39,25 @@ export function describeGameOver(
   }
 }
 
+/** Lignes des scores, du meilleur au plus faible : `Bob : 250 points`. */
+export function describeScores(
+  scores: GameOver['scores'],
+  players: readonly NamedPlayer[],
+): string[] {
+  return [...scores]
+    .sort((a, b) => b.score - a.score)
+    .map(({ playerId, score }) => {
+      const name = players.find((player) => player.playerId === playerId)?.name ?? 'Joueur inconnu';
+      return `${name} : ${score} point${score > 1 ? 's' : ''}`;
+    });
+}
+
 /**
  * Encart de fin de partie, par-dessus le plateau : affiché à `state:gameOver` avec le
- * texte de `describeGameOver`, masqué au `server:GAME_STARTED` suivant.
+ * texte de `describeGameOver` et les scores, masqué au `server:GAME_STARTED` suivant.
+ *
+ * « Rejouer » publie `input:start`. Il attend qu'il reste assez de joueurs, d'après le dernier
+ * `server:LOBBY_STATUS`, car le serveur refuserait la partie.
  */
 export class GameOverPanel {
   private readonly panel: HTMLDivElement;
@@ -54,14 +73,31 @@ export class GameOverPanel {
     this.panel.className = 'game-over hidden';
     const title = this.panel.appendChild(document.createElement('h2'));
     const text = this.panel.appendChild(document.createElement('p'));
+    const scoreList = this.panel.appendChild(document.createElement('ul'));
+    const replayButton = this.panel.appendChild(document.createElement('button'));
+    replayButton.className = 'btn primary';
+    replayButton.addEventListener('click', () => bus.emit('input:start'));
+    const updateReplay = (playerCount: number) => {
+      replayButton.disabled = playerCount < MIN_PLAYERS_TO_START;
+      replayButton.textContent = replayButton.disabled ? "En attente d'un autre joueur" : 'Rejouer';
+    };
+    updateReplay(0);
 
     this.unsubscribers = [
       bus.on('state:gameOver', (result) => {
         const { title: titleText, message } = describeGameOver(result, state.players);
         title.textContent = titleText;
         text.textContent = message;
+        scoreList.replaceChildren(
+          ...describeScores(result.scores, state.players).map((line) => {
+            const item = document.createElement('li');
+            item.textContent = line;
+            return item;
+          }),
+        );
         this.panel.classList.remove('hidden');
       }),
+      bus.on('server:LOBBY_STATUS', ({ players }) => updateReplay(players.length)),
       bus.on('server:GAME_STARTED', () => this.panel.classList.add('hidden')),
     ];
   }

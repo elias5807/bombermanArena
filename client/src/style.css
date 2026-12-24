@@ -269,6 +269,12 @@ html {
   margin: 0;
   font-family: var(--font-body);
 }
+.game-over ul {
+  margin: 15px 0 20px;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-body);
+}
 
 /* HUD details */
 .timer {
@@ -506,6 +512,9 @@ html {
 }
 .connection-status .btn {
   margin-bottom: 0;
+}
+.connection-status .btn[hidden] {
+  display: none;
 }
 
 /* Sprites Banner on Login */

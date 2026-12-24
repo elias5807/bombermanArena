@@ -35,6 +35,8 @@ const SERVER_MESSAGE_TYPES = Object.keys({
   POSITION_UPDATED: true,
   BOMB_PLACED: true,
   BOMB_EXPLODED: true,
+  GAME_OVER: true,
+  JOIN_REJECTED: true,
 } satisfies Record<ServerMessage['type'], true>);
 
 type Cell = { col: number; row: number };
@@ -307,6 +309,20 @@ function expectServerRules(received: readonly Received[]): void {
         bombs.delete(message.bombId);
         break;
       }
+
+      case 'GAME_OVER': {
+        const survivors = [...players].filter(([, { alive }]) => alive).map(([id]) => id);
+        expect(started, 'une fin avant le début de la partie').toBeDefined();
+        expect(survivors.length, 'la partie finit trop tôt').toBeLessThanOrEqual(1);
+        expect(message.winnerId, 'le gagnant est le survivant').toBe(survivors[0] ?? null);
+        expect(message.scores.map(({ playerId }) => playerId)).toEqual(
+          lobby.map(({ playerId }) => playerId),
+        );
+        break;
+      }
+
+      case 'JOIN_REJECTED':
+        expect.fail('JOIN_REJECTED : le joueur local a pourtant rejoint le salon');
     }
   }
 
@@ -379,7 +395,9 @@ describe('session simulée', () => {
     it('contient chaque message du protocole, pour montrer tout l’affichage hors ligne', async () => {
       const types = new Set((await replay(gameSessionScenario)).map(({ message }) => message.type));
 
-      expect([...types].sort()).toEqual([...SERVER_MESSAGE_TYPES].sort());
+      // Un refus d'entrer ne peut pas arriver dans une partie en cours.
+      const expected = SERVER_MESSAGE_TYPES.filter((type) => type !== 'JOIN_REJECTED');
+      expect([...types].sort()).toEqual(expected.sort());
     });
   });
 

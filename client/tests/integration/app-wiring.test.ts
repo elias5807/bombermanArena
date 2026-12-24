@@ -69,7 +69,10 @@ describe('application assemblée : serveur simulé → bus', () => {
         ['input:join', { playerName: 'Louka' }],
         // Le joueur local est reconnu à l'annonce de sa propre arrivée, le premier message.
         ['session:joined', { playerId: 'p1' }],
-        ...serverEventsOf(gameSessionScenario.stepsFor('Louka')),
+        ...serverEventsOf(gameSessionScenario.stepsFor('Louka')).slice(0, -1),
+        // `GameState` écoute le GAME_OVER final en premier : il publie l'issue aussitôt.
+        ['state:gameOver', expect.objectContaining({ winnerId: 'p1', outcome: 'victory' })],
+        ...serverEventsOf(gameSessionScenario.stepsFor('Louka')).slice(-1),
       ]);
     });
 
@@ -129,11 +132,11 @@ describe('application assemblée : serveur simulé → bus', () => {
       const bricksAtStart = MOCK_MAP.flat().filter((cell) => cell === 2).length;
       expect(gameStates).toBe(2);
       expect(applied).toHaveBeenCalledTimes(gameStates);
-      // David est éliminé par sa bombe ; les deux explosions ont cassé 4 briques et sont effacées.
-      expect(players.children).toHaveLength(3);
+      // Seul le joueur local survit ; les explosions ont cassé 5 briques et sont effacées.
+      expect(players.children).toHaveLength(1);
       expect(
         walls.children.filter((sprite) => (sprite as Sprite).texture === textures.brick),
-      ).toHaveLength(bricksAtStart - 4);
+      ).toHaveLength(bricksAtStart - 5);
       expect(effects.children).toHaveLength(0);
 
       scene.destroy();

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppEvents } from '../../src/core/AppEvents';
 import { EventBus } from '../../src/core/EventBus';
-import { GameOverPanel, describeGameOver } from '../../src/ui/gameOverMessage';
+import { GameOverPanel, describeGameOver, describeScores } from '../../src/ui/gameOverMessage';
 
 const PLAYERS = [
   { playerId: 'p1', name: 'Alice' },
@@ -49,6 +49,22 @@ describe('describeGameOver', () => {
   });
 });
 
+describe('describeScores', () => {
+  it('classe du meilleur score au plus faible, avec les noms connus', () => {
+    const scores = [
+      { playerId: 'p1', score: 50 },
+      { playerId: 'p2', score: 250 },
+      { playerId: 'p3', score: 0 },
+    ];
+
+    expect(describeScores(scores, PLAYERS)).toEqual([
+      'Bob : 250 points',
+      'Alice : 50 points',
+      'Joueur inconnu : 0 point',
+    ]);
+  });
+});
+
 describe('GameOverPanel', () => {
   let bus: EventBus<AppEvents>;
   let container: HTMLElement;
@@ -72,22 +88,52 @@ describe('GameOverPanel', () => {
   });
 
   it('affiche le texte de la fin de partie, le nom du gagnant en texte', () => {
-    bus.emit('state:gameOver', { winnerId: 'p2', outcome: 'defeat' });
+    bus.emit('state:gameOver', { winnerId: 'p2', outcome: 'defeat', scores: [] });
 
     expect(shown()?.querySelector('h2')?.textContent).toBe('Défaite');
     expect(shown()?.querySelector('p')?.textContent).toBe('Bob remporte la partie.');
   });
 
   it('se masque au GAME_STARTED suivant', () => {
-    bus.emit('state:gameOver', { winnerId: 'p1', outcome: 'victory' });
+    bus.emit('state:gameOver', { winnerId: 'p1', outcome: 'victory', scores: [] });
     start();
 
     expect(shown()).toBeNull();
   });
 
+  it('affiche les scores', () => {
+    const scores = [{ playerId: 'p2', score: 200 }];
+    bus.emit('state:gameOver', { winnerId: 'p2', outcome: 'defeat', scores });
+
+    expect(Array.from(container.querySelectorAll('li'), (li) => li.textContent)).toEqual([
+      'Bob : 200 points',
+    ]);
+  });
+
+  it('« Rejouer » relance la partie, dès que deux joueurs sont présents', () => {
+    let starts = 0;
+    bus.on('input:start', () => (starts += 1));
+    const button = container.querySelector('button')!;
+    const lobby = (...ids: string[]) =>
+      bus.emit('server:LOBBY_STATUS', {
+        type: 'LOBBY_STATUS',
+        players: ids.map((playerId) => ({ playerId, playerName: playerId })),
+      });
+
+    lobby('p1');
+    button.click();
+    expect(button.disabled).toBe(true);
+    expect(starts).toBe(0);
+
+    lobby('p1', 'p2');
+    button.click();
+    expect(button.textContent).toBe('Rejouer');
+    expect(starts).toBe(1);
+  });
+
   it('dispose() retire l’encart et ne suit plus le bus', () => {
     panel.dispose();
-    bus.emit('state:gameOver', { winnerId: null, outcome: 'draw' });
+    bus.emit('state:gameOver', { winnerId: null, outcome: 'draw', scores: [] });
 
     expect(container.children).toHaveLength(0);
   });

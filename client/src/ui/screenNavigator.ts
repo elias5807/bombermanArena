@@ -51,7 +51,8 @@ export interface NavigationDependencies {
  *   plateau (`GameView`) suit lui aussi le serveur, pas l'écran ;
  * - « Retour au login » et « Quitter » ferment la connexion, ce qui retire le joueur du
  *   serveur, puis en ouvrent une neuve ;
- * - `connection:lost` ramène aussi à l'écran de connexion.
+ * - `connection:lost` ramène aussi à l'écran de connexion, tout comme `server:JOIN_REJECTED`,
+ *   sans fermer la connexion.
  *
  * Revenir à l'écran de connexion remet la session à zéro : les vues sont recréées par
  * `mountSessionViews`.
@@ -86,6 +87,7 @@ export class ScreenNavigator {
     this.show('login');
 
     bus.on('connection:lost', () => this.returnToLogin());
+    bus.on('server:JOIN_REJECTED', () => this.returnToLogin());
     bus.on('server:GAME_STARTED', () => this.show('game'));
 
     elements.joinButton.addEventListener('click', () => this.join());
