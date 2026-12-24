@@ -12,6 +12,9 @@ La CI les lance sur chaque PR, puis de nouveau après la fusion dans `develop` o
 | Fin de partie | Victoire, égalité, départ d'un joueur, scores, résultat figé | `server/tests/GameEngine.test.ts` |
 | Explosions | Portée, murs, briques, éliminations, score | `server/tests/GameEngine.test.ts` |
 | Réseau (intégration WebSocket) | Messages invalides ou trop gros, salon, identité des joueurs | `server/tests/connectionManager.test.ts` |
+| Parties publiques et privées | Code, liste, refus, séparation entre parties, client disparu | `server/tests/connectionManager.test.ts` |
+| Page du jeu | Fichiers servis, chemins refusés, `/sante` | `server/tests/staticPage.test.ts` |
+| Lien d'invitation | Choix de l'adresse réseau du PC | `server/tests/lanAddress.test.ts` |
 | Démarrage | Le serveur écoute sur son port | `server/tests/server_starts.test.ts` |
 | Client | Écrans, clavier, rendu, réseau | `client/tests/` |
 | Protocole | Format des messages partagés | `shared/tests/Protocol.test.ts` |
@@ -30,7 +33,7 @@ npm test --workspaces
 
 | N° | Étapes | Résultat attendu | Résultat |
 |---|---|---|---|
-| M1 | Cloner le projet, lancer `start.bat` | Le serveur démarre et le client s'ouvre | À faire |
+| M1 | Cloner le projet, lancer `start.bat` | Le serveur démarre et le jeu s'ouvre sur `http://localhost:3000` | À faire |
 | M2 | Lancer `docker compose up --build`, connecter un client | Le client rejoint le salon | OK (A) |
 | M3 | Connecter 2 joueurs, lancer la partie | Les deux voient la même carte | OK (A) |
 | M4 | Garder une flèche enfoncée | Le personnage avance sans à-coups | OK (A) |
@@ -40,12 +43,18 @@ npm test --workspaces
 | M8 | Finir une partie, puis cliquer sur « Rejouer » | Le vainqueur et les scores s'affichent, puis une nouvelle partie démarre | OK (A) |
 | M9 | Rejoindre pendant une partie | Un message explique le refus sur l'écran de connexion | OK (A) |
 | M10 | Quitter une partie, revenir à la connexion, redimensionner la fenêtre, rejouer | La carte est entière et centrée | OK (B) |
+| M11 | Héberger une partie publique, la rejoindre depuis la liste, la lancer | Les deux joueurs sont dans la même partie | OK (C) |
+| M12 | Héberger une partie privée, la rejoindre avec son code | Elle n'est pas dans la liste, et le code permet d'entrer | OK (C) |
+| M13 | Entrer un code faux | Un message le dit, sans quitter l'écran | OK (C) |
+| M14 | Ouvrir le lien d'invitation depuis un autre PC du même réseau | Le jeu s'ouvre sur la partie, il ne reste que le pseudo à donner | À faire |
 
 Campagne du 24/12/2026, avec des clients pilotés par script :
 
 - **A** : `develop` à `791ef2d`, serveur Docker, jusqu'à 4 clients dans un navigateur.
 - **B** : interface Bombergréviste (`c91ffb8`). M7 : exécutable en 800x600 contre un joueur automatique.
   M10 : navigateur, en mode hors ligne, sur `e9cb54a`.
+- **C** : parties publiques et privées. M11 et M13 : deux onglets sur un même PC. M12 : clients
+  pilotés par script, par l'adresse réseau du PC et avec l'image Docker.
 
 ## Pas encore couvert
 
