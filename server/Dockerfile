@@ -1,4 +1,4 @@
-# Une seule image : le serveur de jeu et la page du client, sur le même port.
+# Image du serveur de jeu seul : le sujet demande de ne pas dockeriser le client.
 # Contexte de build : la racine du dépôt, pour le lockfile et shared/.
 
 # ---------------------------------------------------------------- compilation
@@ -9,13 +9,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json ./shared/
 COPY server/package.json ./server/
-COPY client/package.json ./client/
-RUN npm ci --no-audit --no-fund
+RUN npm ci --no-audit --no-fund --workspace=@bomberman-area/server --workspace=@bomberman-area/shared --include-workspace-root
 
 COPY shared ./shared
 COPY server ./server
-COPY client ./client
-RUN npm run build --workspaces
+RUN npm run build --workspace=@bomberman-area/shared --workspace=@bomberman-area/server
 
 # Il ne reste que ce dont le serveur a besoin pour tourner.
 RUN npm ci --omit=dev --no-audit --no-fund --workspace=@bomberman-area/server --workspace=@bomberman-area/shared
@@ -32,7 +30,6 @@ COPY --from=build /app/shared/package.json ./shared/
 COPY --from=build /app/shared/dist ./shared/dist
 COPY --from=build /app/server/package.json ./server/
 COPY --from=build /app/server/dist ./server/dist
-COPY --from=build /app/client/dist ./client/dist
 
 USER node
 EXPOSE 3000
