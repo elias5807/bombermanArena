@@ -1,4 +1,4 @@
-import type { AddressInfo } from 'node:net';
+import { connect as connectTcp, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, type WebSocketServer } from 'ws';
 import { GameEngine } from '../src/game/GameEngine.js';
@@ -12,6 +12,7 @@ describe('startConnectionManager', () => {
   beforeEach(async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     engine = new GameEngine();
     server = startConnectionManager(0, engine);
@@ -75,6 +76,82 @@ describe('startConnectionManager', () => {
         expect(engine.getPlayersCount()).toBe(1);
       },
     );
+  });
+
+  describe('validation des messages', () => {
+    it.each([
+      ['un pseudo absent', { type: 'JOIN_LOBBY' }],
+      ['un pseudo vide', { type: 'JOIN_LOBBY', playerName: '   ' }],
+      ['un pseudo trop long', { type: 'JOIN_LOBBY', playerName: 'A'.repeat(16) }],
+      ['un pseudo non textuel', { type: 'JOIN_LOBBY', playerName: { toString: 1, valueOf: 1 } }],
+      ['un type inconnu', { type: 'INCONNU' }],
+    ])('refuse %s', async (_cas, message) => {
+      const client = await connect();
+
+      client.send(JSON.stringify(message));
+      await flush(client);
+
+      expect(engine.getPlayersCount()).toBe(0);
+    });
+
+    it('retire les espaces autour du pseudo', async () => {
+      await join('  Alice  ');
+
+      expect(engine.buildLobbyStatus().players[0]?.playerName).toBe('Alice');
+    });
+
+    it.each(['zzz', '', null, 3])('ne diffuse pas la direction invalide %j', async (direction) => {
+      const { client, playerId } = await join('Alice');
+      const movePlayer = vi.spyOn(engine, 'movePlayer');
+
+      client.send(JSON.stringify({ type: 'MOVE', playerId, direction }));
+      await flush(client);
+
+      expect(movePlayer).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('erreurs de protocole', () => {
+    /** Ouvre une connexion WebSocket sans la bibliothèque `ws`, qui refuse d'envoyer une trame invalide. */
+    async function sendRawFrame(frame: Buffer): Promise<void> {
+      const { port } = server.address() as AddressInfo;
+      const socket = connectTcp(port, 'localhost');
+      const closed = new Promise((resolve) => socket.once('close', resolve));
+      socket.on('error', () => {});
+      socket.once('data', () => socket.write(frame));
+      socket.write(
+        [
+          'GET / HTTP/1.1',
+          'Host: localhost',
+          'Upgrade: websocket',
+          'Connection: Upgrade',
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+          'Sec-WebSocket-Version: 13',
+          '\r\n',
+        ].join('\r\n'),
+      );
+      await closed;
+    }
+
+    it('ferme le client fautif sans interrompre les autres', async () => {
+      const { client, playerId } = await join('Alice');
+
+      // Trame texte non masquée : interdite pour un client par la RFC 6455.
+      await sendRawFrame(Buffer.from([0x81, 0x01, 0x41]));
+
+      client.send(JSON.stringify({ type: 'MOVE', playerId, direction: 'right' }));
+      await flush(client);
+      expect(engine.getPlayer(playerId)?.col).toBe(2);
+    });
+
+    it('ferme la connexion qui envoie un message trop volumineux', async () => {
+      const client = await connect();
+      const closed = new Promise<number>((resolve) => client.once('close', resolve));
+
+      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'A'.repeat(2000) }));
+
+      expect(await closed).toBe(1009);
+    });
   });
 
   describe('identité du joueur', () => {

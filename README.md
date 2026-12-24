@@ -11,7 +11,7 @@ Le projet est structuré sous forme de monorepo npm avec trois workspaces distin
 
 ```text
 ├── 📁 .github/workflows/          # Pipelines CI/CD (build, tests, docker)
-├── 🐳 compose.yaml                # Configuration Docker Compose
+├── 🐳 docker-compose.yml          # Configuration Docker Compose
 ├── ⚙️ package.json                 # Gestion des workspaces npm (client, server, shared)
 ├── 📁 shared/                     # Code et contrats partagés (Single Source of Truth)
 │   ├── 📁 src/
@@ -64,6 +64,12 @@ Le script installe automatiquement les dépendances si nécessaire (`npm ci`), c
 
 ### Option A : Avec Docker (Recommandé)
 Depuis la **racine du projet** :
+```bash
+docker compose up --build
+```
+
+Ou sans Docker Compose :
+
 ```bash
 # 1. Construction de l'image (le contexte racine est requis pour le workspace shared)
 docker build -f server/Dockerfile -t bomberman-server .
