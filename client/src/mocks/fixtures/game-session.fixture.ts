@@ -1,4 +1,4 @@
-import type { Direction } from '@shared/protocol/messages';
+import type { BonusKind, Direction } from '@shared/protocol/messages';
 import type { JoinScenario, ScenarioStep } from '../../network/MockServerAdapter';
 import { gameStateMessage } from '../mockArena';
 import { MOCK_PLAYERS, arrivalSteps, type LobbyPlayer } from '../lobbySteps';
@@ -49,12 +49,18 @@ function explosion(
   };
 }
 
+/** Bonus laissé par une brique que l'explosion précédente a détruite. */
+function bonus(bonusId: string, kind: BonusKind, col: number, row: number): ScenarioStep {
+  return { delayMs: 0, message: { type: 'BONUS_SPAWNED', bonusId, kind, col, row } };
+}
+
 /**
  * Partie hors ligne pour le joueur local : il rejoint le salon sous son nom (il est
  * `p1`), trois joueurs fictifs le rejoignent, la partie démarre quand le salon est
  * plein (comme sur le serveur, à 4 joueurs), puis les autres jouent : Bob et David
- * posent une bombe, des briques sautent, David est éliminé par la sienne. Bob puis Chloé font
- * de même : le joueur local, dernier en vie, gagne.
+ * posent une bombe, des briques sautent, David est éliminé par la sienne. Deux briques laissent un
+ * bonus, Bob en ramasse un. Bob puis Chloé restent sur leur bombe : le joueur local, dernier en
+ * vie, gagne.
  *
  * Le joueur local ne bouge pas : le serveur simulé ne répond pas à ses déplacements.
  * Le plateau est celui de `mockArena.ts`, et les messages suivent les règles du
@@ -134,21 +140,42 @@ export const gameSessionScenario: JoinScenario = {
           { col: 13, row: 5 },
         ],
       ),
+      bonus('u1', 'bomb', 11, 3),
+      bonus('u2', 'range', 13, 5),
       move(chloe, 3, 10, 'up'),
 
+      // Bob revient chercher l'un des bonus.
+      move(bob, 13, 1, 'right'),
+      move(bob, 13, 2, 'down'),
+      move(bob, 13, 3, 'down'),
+      move(bob, 12, 3, 'left'),
+      move(bob, 11, 3, 'left'),
+      {
+        delayMs: 0,
+        message: { type: 'BONUS_COLLECTED', bonusId: 'u1', playerId: bob.playerId },
+      },
+
       // Bob et Chloé restent sur leur bombe.
-      bomb('b3', bob, 12, 1),
+      bomb('b3', bob, 11, 3),
       bomb('b4', chloe, 3, 10),
       explosion(
         2000,
         'b3',
-        { col: 12, row: 1 },
+        { col: 11, row: 3 },
         [
-          { col: 12, row: 1 },
-          { col: 13, row: 1 },
-          { col: 11, row: 1 },
+          { col: 11, row: 3 },
+          { col: 12, row: 3 },
+          { col: 13, row: 3 },
+          { col: 10, row: 3 },
+          { col: 9, row: 3 },
+          { col: 11, row: 4 },
+          { col: 11, row: 2 },
         ],
-        [{ col: 11, row: 1 }],
+        [
+          { col: 9, row: 3 },
+          { col: 11, row: 4 },
+          { col: 11, row: 2 },
+        ],
         [bob.playerId],
       ),
       explosion(
@@ -172,7 +199,7 @@ export const gameSessionScenario: JoinScenario = {
           // 50 points par brique détruite.
           scores: [
             { playerId: 'p1', score: 0 },
-            { playerId: bob.playerId, score: 150 },
+            { playerId: bob.playerId, score: 250 },
             { playerId: chloe.playerId, score: 0 },
             { playerId: david.playerId, score: 100 },
           ],
