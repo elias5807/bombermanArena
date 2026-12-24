@@ -4,8 +4,8 @@ import 'pixi.js/unsafe-eval';
 import { Application } from 'pixi.js';
 import type { Scene } from './scenes/Scene';
 
-/** Fond de la zone d'affichage, identique à celui d'`index.html` : pas de flash au démarrage. */
-const BACKGROUND_COLOR = 0x1a1a1f;
+/** Fond de la zone d'affichage, identique à celui du plateau dans `style.css` : pas de flash au démarrage. */
+const BACKGROUND_COLOR = 0x1f2023;
 
 /**
  * Moteur de rendu : possède l'application PixiJS, affiche une scène à la fois et la

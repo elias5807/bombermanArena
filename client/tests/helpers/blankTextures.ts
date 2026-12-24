@@ -10,15 +10,15 @@ export function blankTextures(): SpriteTextures {
     new Texture({ source: new TextureSource({ width, height }) });
 
   return {
-    floor: blank(16, 16),
-    wall: blank(16, 16),
-    brick: blank(16, 16),
-    bomb: blank(15, 15),
-    bomb_ticking: blank(14, 15),
-    explosion: blank(14, 13),
-    player1: blank(15, 23),
-    player2: blank(15, 23),
-    player3: blank(15, 23),
-    player4: blank(15, 23),
+    floor: blank(64, 64),
+    wall: blank(64, 64),
+    brick: blank(64, 64),
+    bomb: blank(64, 64),
+    bomb_ticking: blank(64, 64),
+    explosion: blank(64, 64),
+    player1: blank(64, 88),
+    player2: blank(64, 88),
+    player3: blank(64, 88),
+    player4: blank(64, 88),
   };
 }
