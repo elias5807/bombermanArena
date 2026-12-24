@@ -301,10 +301,15 @@ describe('App', () => {
         affectedCells: [{ col: 1, row: 1 }],
         eliminatedPlayers: ['p2'],
       });
+      const scores = [{ playerId: 'p1', score: 200 }];
+      connection.receive({ type: 'GAME_OVER', winnerId: 'p1', scores });
 
       expect(app.state.localPlayerId).toBe('p1');
       expect(app.state.isLocalPlayerAlive).toBe(true);
-      expect(events).toContainEqual(['state:gameOver', { winnerId: 'p1', outcome: 'victory' }]);
+      expect(events).toContainEqual([
+        'state:gameOver',
+        { winnerId: 'p1', outcome: 'victory', scores },
+      ]);
     });
   });
 });

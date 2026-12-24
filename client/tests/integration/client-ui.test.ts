@@ -6,7 +6,7 @@ import indexHtml from '../../index.html?raw';
 import { App } from '../../src/App';
 import type { KeyboardSource, KeyPress } from '../../src/input/KeyboardInput';
 import { mountClient } from '../../src/mountClient';
-import { CONNECTION_LOST_MESSAGE } from '../../src/ui/connectionStatus';
+import { CONNECTION_LOST_MESSAGE, JOIN_REJECTED_MESSAGES } from '../../src/ui/connectionStatus';
 import { blankTextures } from '../helpers/blankTextures';
 import { FakeConnection } from '../helpers/FakeConnection';
 import { FakeRenderer, sceneContent } from '../helpers/FakeRenderer';
@@ -244,14 +244,43 @@ describe('client monté sur index.html', () => {
       affectedCells: [{ col: 13, row: 1 }],
       eliminatedPlayers: ['p2'],
     });
+    client.connection.receive({
+      type: 'GAME_OVER',
+      winnerId: 'p1',
+      scores: [{ playerId: 'p1', score: 200 }],
+    });
 
     expect(texts('#canvas-container .game-over:not(.hidden) h2')).toEqual(['Victoire !']);
+    expect(texts('.game-over li')).toEqual(['Alice : 200 points']);
+
+    click('.game-over button');
+    expect(client.sentTypes().at(-1)).toBe('START_GAME');
+  });
+
+  it('entrée refusée : retour à l’écran de connexion avec la raison, puis nouvel essai', async () => {
+    const client = await mount();
+    element<HTMLInputElement>('#pseudo-input').value = 'Alice';
+    click('#btn-login');
+
+    client.connection.receive({ type: 'JOIN_REJECTED', reason: 'game_in_progress' });
+
+    expect(visibleScreens()).toEqual(['#login-screen']);
+    expect(element('#connection-status').hidden).toBe(false);
+    expect(element('#connection-message').textContent).toBe(
+      JOIN_REJECTED_MESSAGES.game_in_progress,
+    );
+    expect(element('#btn-retry').hidden).toBe(true);
+
+    joinLobby(client);
+    expect(visibleScreens()).toEqual(['#lobby-screen']);
+    expect(element('#connection-status').hidden).toBe(true);
+    expect(client.connection.connectCalls).toBe(1);
   });
 
   it('une partie relancée sur l’écran de fin repart d’un plateau neuf', async () => {
     const client = await inGame();
     const { connection, renderer } = client;
-    // Bob s'élimine : Alice voit sa victoire, puis pose une bombe.
+    // Bob s'élimine : Alice voit sa victoire, une bombe est encore sur le plateau.
     connection.receive({
       type: 'BOMB_EXPLODED',
       bombId: 'b1',
@@ -260,6 +289,7 @@ describe('client monté sur index.html', () => {
       affectedCells: [{ col: 13, row: 1 }],
       eliminatedPlayers: ['p2'],
     });
+    connection.receive({ type: 'GAME_OVER', winnerId: 'p1', scores: [] });
     connection.receive({ type: 'BOMB_PLACED', bombId: 'b2', playerId: 'p1', col: 2, row: 1 });
     const finishedGame = renderer.current;
     expect(sceneContent(finishedGame).effects).toBeGreaterThan(0);

@@ -53,7 +53,8 @@ function explosion(
  * Partie hors ligne pour le joueur local : il rejoint le salon sous son nom (il est
  * `p1`), trois joueurs fictifs le rejoignent, la partie démarre quand le salon est
  * plein (comme sur le serveur, à 4 joueurs), puis les autres jouent : Bob et David
- * posent une bombe, des briques sautent, David est éliminé par la sienne.
+ * posent une bombe, des briques sautent, David est éliminé par la sienne. Bob puis Chloé font
+ * de même : le joueur local, dernier en vie, gagne.
  *
  * Le joueur local ne bouge pas : le serveur simulé ne répond pas à ses déplacements.
  * Le plateau est celui de `mockArena.ts`, et les messages suivent les règles du
@@ -124,6 +125,49 @@ export const gameSessionScenario: JoinScenario = {
         ],
       ),
       move(chloe, 3, 10, 'up'),
+
+      // Bob et Chloé restent sur leur bombe.
+      bomb('b3', bob, 12, 1),
+      bomb('b4', chloe, 3, 10),
+      explosion(
+        2000,
+        'b3',
+        { col: 12, row: 1 },
+        [
+          { col: 12, row: 1 },
+          { col: 13, row: 1 },
+          { col: 11, row: 1 },
+        ],
+        [{ col: 11, row: 1 }],
+        [bob.playerId],
+      ),
+      explosion(
+        TICK_MS,
+        'b4',
+        { col: 3, row: 10 },
+        [
+          { col: 3, row: 10 },
+          { col: 3, row: 11 },
+          { col: 3, row: 9 },
+          { col: 3, row: 8 },
+        ],
+        [],
+        [chloe.playerId],
+      ),
+      {
+        delayMs: 0,
+        message: {
+          type: 'GAME_OVER',
+          winnerId: 'p1',
+          // 50 points par brique détruite.
+          scores: [
+            { playerId: 'p1', score: 0 },
+            { playerId: bob.playerId, score: 150 },
+            { playerId: chloe.playerId, score: 0 },
+            { playerId: david.playerId, score: 100 },
+          ],
+        },
+      },
     ];
   },
 };

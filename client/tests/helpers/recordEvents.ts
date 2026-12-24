@@ -16,6 +16,8 @@ const EVENT_NAMES = [
   'server:GAME_STATE',
   'server:BOMB_PLACED',
   'server:BOMB_EXPLODED',
+  'server:GAME_OVER',
+  'server:JOIN_REJECTED',
   'input:join',
   'input:move',
   'input:bomb',

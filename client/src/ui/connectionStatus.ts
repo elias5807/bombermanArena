@@ -1,7 +1,14 @@
+import type { JoinRejectionReason } from '@shared/protocol/messages';
 import type { AppEventBus } from '../core/AppEvents';
 
 /** Message affiché quand la connexion ouverte s'est coupée. */
 export const CONNECTION_LOST_MESSAGE = 'Connexion au serveur perdue.';
+
+/** Message affiché quand le serveur refuse l'entrée dans la salle d'attente. */
+export const JOIN_REJECTED_MESSAGES: Readonly<Record<JoinRejectionReason, string>> = {
+  lobby_full: "La salle d'attente est pleine. Réessayez quand une place se libère.",
+  game_in_progress: 'Une partie est en cours. Réessayez quand elle sera finie.',
+};
 
 /** Message affiché quand le serveur ne répond pas à l'adresse `serverUrl`. */
 export function unreachableMessage(serverUrl: string): string {
@@ -31,7 +38,9 @@ export interface ConnectionStatusOptions {
  * - `connection:error` avant l'ouverture : le serveur est injoignable, son adresse
  *   est affichée avec le bouton « Réessayer » ;
  * - `connection:lost` : la connexion s'est coupée, même message d'échec ;
- * - `connection:opened` : l'encart disparaît et « Rejoindre » devient actif.
+ * - `connection:opened` : l'encart disparaît et « Rejoindre » devient actif ;
+ * - `server:JOIN_REJECTED` : la raison du refus, sans « Réessayer » : la connexion est ouverte,
+ *   « Rejoindre » suffit. Le message disparaît à l'essai suivant.
  *
  * « Rejoindre » reste désactivé tant que la connexion n'est pas ouverte. Une erreur
  * reçue connexion ouverte (un envoi qui échoue) ne change rien à l'affichage.
@@ -68,6 +77,11 @@ export class ConnectionStatus {
           this.show(unreachableMessage(this.options.serverUrl));
         }
       }),
+      bus.on('server:JOIN_REJECTED', ({ reason }) => {
+        this.show(JOIN_REJECTED_MESSAGES[reason]);
+        elements.retryButton.hidden = true;
+      }),
+      bus.on('input:join', () => this.hide()),
     ];
     elements.retryButton.addEventListener('click', this.handleRetry);
     this.hide();
@@ -92,6 +106,7 @@ export class ConnectionStatus {
     const { panel, message, retryButton } = this.elements;
     message.textContent = text;
     retryButton.disabled = false;
+    retryButton.hidden = false;
     panel.hidden = false;
     this.updateJoinButton();
   }

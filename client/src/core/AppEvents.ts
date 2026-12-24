@@ -1,4 +1,4 @@
-import type { MoveMessage, ServerMessage } from '@shared/protocol/messages';
+import type { GameOverMessage, MoveMessage, ServerMessage } from '@shared/protocol/messages';
 import type { EventBus } from './EventBus';
 
 /** Direction d'un déplacement, telle que le protocole partagé la définit. */
@@ -71,13 +71,14 @@ export type GameOutcome = 'victory' | 'defeat' | 'draw';
  */
 export interface StateEvents {
   /**
-   * La partie est finie : il reste au plus un joueur en vie. Publié une fois par partie.
+   * La partie est finie, annoncée par le serveur (`GAME_OVER`). Publié une fois par partie.
    * `winnerId` est le survivant, `null` s'il n'y en a aucun (`outcome` vaut alors `draw`).
-   *
-   * PROVISOIRE : le serveur n'annonce pas la fin de partie ; le client la déduit des
-   * éliminations et des départs, en attendant un message `GAME_OVER`.
    */
-  'state:gameOver': { winnerId: string | null; outcome: GameOutcome };
+  'state:gameOver': {
+    winnerId: string | null;
+    outcome: GameOutcome;
+    scores: GameOverMessage['scores'];
+  };
 }
 
 /**
