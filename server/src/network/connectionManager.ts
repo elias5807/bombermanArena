@@ -157,7 +157,7 @@ export function startConnectionManager(
         visibility,
         inviteUrl: inviteUrl(code),
       });
-      room.engine.addPlayer(socket, playerName, seat.playerId);
+      room.engine.addPlayer(send, playerName, seat.playerId);
       if (previous) {
         rooms.discardIfEmpty(previous.room);
       }
