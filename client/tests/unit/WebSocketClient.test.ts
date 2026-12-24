@@ -100,7 +100,7 @@ function flushDeliveries(): Promise<void> {
 
 /** Crée un client dont les messages reçus s'accumulent dans `received`. */
 function createClient() {
-  const client = new WebSocketClient(URL);
+  const client = new WebSocketClient(() => URL);
   const received: ServerMessage[] = [];
   client.onMessage((message) => received.push(message));
   return { client, received };
@@ -296,6 +296,25 @@ describe('WebSocketClient', () => {
       client.disconnect();
 
       expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('abandonne une ouverture en cours : la suivante se fait à la nouvelle adresse', async () => {
+      let url = 'ws://injoignable.test:3000';
+      const client = new WebSocketClient(() => url);
+      const abandoned = client.connect();
+      const oldSocket = lastSocket();
+
+      client.disconnect();
+      url = URL;
+      const socket = await open(client);
+
+      expect(oldSocket.readyState).toBe(FakeWebSocket.CLOSING);
+      expect(socket.url).toBe(URL);
+      // La vraie socket abandonnée signale sa fermeture plus tard, sans toucher à la nouvelle.
+      oldSocket.simulateClose();
+      await expect(abandoned).rejects.toThrow('fermée avant ouverture');
+      client.send(join);
+      expect(socket.sent).toEqual([JSON.stringify(join)]);
     });
 
     it('ne livre jamais un message arrivé juste avant disconnect()', async () => {
@@ -623,7 +642,7 @@ describe('WebSocketClient', () => {
 
     it('isole un abonné qui échoue : les autres et les messages suivants sont servis', async () => {
       const logError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const client = new WebSocketClient(URL);
+      const client = new WebSocketClient(() => URL);
       const failure = new Error('abonné défaillant');
       client.onMessage(() => {
         throw failure;

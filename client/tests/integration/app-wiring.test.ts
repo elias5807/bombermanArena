@@ -132,12 +132,15 @@ describe('application assemblée : serveur simulé → bus', () => {
       const bricksAtStart = MOCK_MAP.flat().filter((cell) => cell === 2).length;
       expect(gameStates).toBe(2);
       expect(applied).toHaveBeenCalledTimes(gameStates);
-      // Seul le joueur local survit ; les explosions ont cassé 7 briques et sont effacées.
+      // Seul le joueur local survit ; les explosions ont cassé 7 briques et sont effacées. Des deux
+      // bonus, il reste celui que personne n'a ramassé.
       expect(players.children).toHaveLength(1);
       expect(
         walls.children.filter((sprite) => (sprite as Sprite).texture === textures.brick),
       ).toHaveLength(bricksAtStart - 7);
-      expect(effects.children).toHaveLength(0);
+      expect(effects.children.map((sprite) => (sprite as Sprite).texture)).toEqual([
+        textures.bonus_range,
+      ]);
 
       scene.destroy();
       vi.restoreAllMocks();

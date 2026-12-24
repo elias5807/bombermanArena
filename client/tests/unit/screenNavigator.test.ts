@@ -151,7 +151,7 @@ describe('ScreenNavigator', () => {
 
   describe('retour à l’écran de connexion', () => {
     it.each([
-      ['« Retour au login »', inLobby, 'leaveLobbyButton'],
+      ['« Quitter le cortège »', inLobby, 'leaveLobbyButton'],
       ['« Quitter »', inGame, 'quitButton'],
     ] as const)(
       '%s ferme la connexion, remet la session à zéro, puis en ouvre une neuve',

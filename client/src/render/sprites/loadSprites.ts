@@ -8,6 +8,8 @@ const SPRITE_URLS = {
   bomb: '/assets/sprites/bombe_poser.png',
   bomb_ticking: '/assets/sprites/bombe_qui_va_exploser.png',
   explosion: '/assets/sprites/explosion.png',
+  bonus_bomb: '/assets/sprites/bonus_bombe.png',
+  bonus_range: '/assets/sprites/bonus_portee.png',
   player1: '/assets/sprites/joueur_1.png',
   player2: '/assets/sprites/joueur_2.png',
   player3: '/assets/sprites/joueur_3.png',
