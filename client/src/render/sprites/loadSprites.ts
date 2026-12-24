@@ -38,6 +38,10 @@ export async function loadSprites(): Promise<SpriteTextures> {
       const texture = await Assets.load<Texture>(url);
       // Pixel art : pas de lissage quand l'image est agrandie à la taille d'une case.
       texture.source.scaleMode = 'nearest';
+      // Mais une case fait souvent moins de 64 px : réduite sans lissage, l'image perdrait des traits.
+      texture.source.style.minFilter = 'linear';
+      texture.source.style.mipmapFilter = 'linear';
+      texture.source.autoGenerateMipmaps = true;
       return [key, texture] as const;
     }),
   );

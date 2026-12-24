@@ -15,6 +15,9 @@ const MARGIN = 16;
 const BORDER_COLOR = 0x111315;
 const BORDER_WIDTH = 4;
 
+/** Côté d'une case dans les images de `public/assets/sprites/`, en pixels. */
+const SPRITE_CELL_SIZE = 64;
+
 /** Délai après lequel une bombe posée se met à clignoter, en millisecondes. */
 export const BOMB_TICKING_DELAY_MS = 1500;
 /** Durée d'affichage du souffle d'une explosion, en millisecondes. */
@@ -277,7 +280,7 @@ export class GameScene implements Scene {
   }
 
   /**
-   * Taille du sprite proportionnelle à la case (textures de référence en 16 px), centré
+   * Taille du sprite proportionnelle à la case (voir `SPRITE_CELL_SIZE`), centré
    * horizontalement et calé au sol (pieds du personnage en bas de case).
    */
   private applySpriteLayout(sprite: Sprite, player: PlayerView, layout: GridLayout): void {
@@ -285,8 +288,8 @@ export class GameScene implements Scene {
     const size = layout.cellSize;
     const cellOrigin = layout.cellOrigin({ column: player.c, row: player.r });
 
-    const width = (tex.width / 16) * size;
-    const height = (tex.height / 16) * size;
+    const width = (tex.width / SPRITE_CELL_SIZE) * size;
+    const height = (tex.height / SPRITE_CELL_SIZE) * size;
     sprite.width = width;
     sprite.height = height;
     sprite.x = cellOrigin.x + (size - width) / 2;
@@ -370,14 +373,14 @@ export class GameScene implements Scene {
     }
   }
 
-  /** Sprite à la taille de sa texture (référence 16 px), centré dans la case. */
+  /** Sprite à la taille de sa texture (voir `SPRITE_CELL_SIZE`), centré dans la case. */
   private centeredSprite(key: SpriteKey, layout: GridLayout, column: number, row: number): Sprite {
     const texture = this.textures[key];
     const size = layout.cellSize;
     const { x, y } = layout.cellOrigin({ column, row });
     const sprite = new Sprite(texture);
-    sprite.width = (texture.width / 16) * size;
-    sprite.height = (texture.height / 16) * size;
+    sprite.width = (texture.width / SPRITE_CELL_SIZE) * size;
+    sprite.height = (texture.height / SPRITE_CELL_SIZE) * size;
     sprite.x = x + (size - sprite.width) / 2;
     sprite.y = y + (size - sprite.height) / 2;
     return sprite;

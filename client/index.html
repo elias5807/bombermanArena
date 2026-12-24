@@ -4,27 +4,28 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bomberman Arena - Le Casse du Siècle</title>
+    <title>Bombergréviste</title>
   </head>
   <body>
     <div class="layout-container">
       <div class="left-column">
-        <!-- Écran de Connexion / Dossier de mission -->
-        <div id="login-screen" class="panel kraft-folder">
+        <!-- Écran de connexion / Pancarte -->
+        <div id="login-screen" class="panel placard">
           <div class="login-sprites-banner">
             <img src="/assets/sprites/joueur_1.png" class="character-preview" alt="P1" />
             <img src="/assets/sprites/joueur_2.png" class="character-preview" alt="P2" />
             <img src="/assets/sprites/joueur_3.png" class="character-preview" alt="P3" />
             <img src="/assets/sprites/joueur_4.png" class="character-preview" alt="P4" />
           </div>
-          <h1>BOMBERMAN<br />ARENA</h1>
-          <h2>Dossier de mission</h2>
+          <h1>BOMBER<span>GRÉVISTE</span></h1>
+          <!-- Bandeau gardé de côté : retirer `hidden` pour l'afficher sous le titre -->
+          <h2 hidden>Jour de manif</h2>
           <div class="form-group">
-            <label for="pseudo-input">Nom de code (Pseudo) :</label>
+            <label for="pseudo-input">Votre pseudo</label>
             <input
               type="text"
               id="pseudo-input"
-              placeholder="Ex: Agent007"
+              placeholder="Ex : Camille"
               maxlength="15"
               autocomplete="off"
             />
@@ -34,27 +35,27 @@
             <p id="connection-message"></p>
             <button id="btn-retry" class="btn secondary">Réessayer</button>
           </div>
-          <button id="btn-login" class="btn primary" disabled>Rejoindre la salle d'attente</button>
-          <button id="btn-show-help-login" class="btn secondary">Instructions de jeu</button>
+          <button id="btn-login" class="btn primary" disabled>Rejoindre le cortège</button>
+          <button id="btn-show-help-login" class="btn secondary">Règles du jeu</button>
         </div>
 
-        <!-- Écran de Lobby / Salle d'attente -->
+        <!-- Écran du salon / Point de rendez-vous -->
         <div id="lobby-screen" class="panel lobby-container hidden">
-          <div class="lobby-title">Salle d'attente</div>
+          <div class="lobby-title">Point de rendez-vous</div>
           <div class="lobby-box">
-            <h3>Agents connectés (4 max)</h3>
+            <h3>Manifestants présents (4 max)</h3>
             <!-- Rempli par ui/lobbyList.ts -->
             <ul class="lobby-players"></ul>
           </div>
           <div class="lobby-actions">
-            <button id="btn-leave-lobby" class="btn secondary">Retour au login</button>
+            <button id="btn-leave-lobby" class="btn secondary">Quitter le cortège</button>
             <button id="btn-start-game" class="btn primary">Lancer la partie</button>
           </div>
           <p id="start-hint" class="lobby-hint" hidden></p>
         </div>
 
-        <!-- Écran de Jeu / Vault Tech HUD -->
-        <div id="game-screen" class="panel vault-tech hidden">
+        <!-- Écran de jeu -->
+        <div id="game-screen" class="panel street hidden">
           <div class="hud-left">
             <div class="timer">00:00</div>
             <!-- Rempli par ui/hud.ts -->
@@ -64,40 +65,40 @@
           <div id="canvas-container" class="game-center"></div>
 
           <div class="hud-right">
-            <div class="logo-mini">BOMBERMAN<br />ARENA</div>
+            <div class="logo-mini">BOMBER<span>GRÉVISTE</span></div>
             <button id="btn-show-help-game" class="btn round-help">?</button>
             <button id="btn-quit" class="btn danger">Quitter</button>
           </div>
         </div>
       </div>
 
-      <!-- Panneau latéral d'aide / Manuel tactique -->
-      <div id="help-panel" class="right-column steel-door hidden">
+      <!-- Panneau latéral d'aide / Tract -->
+      <div id="help-panel" class="right-column leaflet hidden">
         <button id="btn-close-help" class="btn close-x">✕</button>
-        <h2>Manuel tactique</h2>
+        <h2>Règles du jeu</h2>
         <div class="help-content">
-          <p>Déplacez votre agent dans l'arène et éliminez vos rivaux à l'aide de bombes.</p>
+          <p>Traversez la rue, dégagez les palettes et restez le dernier dans le cortège.</p>
 
           <div class="sprites-legend">
             <div class="legend-row">
               <img src="/assets/sprites/sol.png" class="legend-sprite" alt="Sol" />
-              <span>Sol praticable</span>
+              <span>Rue : on peut passer</span>
             </div>
             <div class="legend-row">
               <img src="/assets/sprites/mur_incassable.png" class="legend-sprite" alt="Mur" />
-              <span>Mur incassable</span>
+              <span>Bloc de béton : incassable</span>
             </div>
             <div class="legend-row">
-              <img src="/assets/sprites/mur_cassable.png" class="legend-sprite" alt="Brique" />
-              <span>Brique destructible</span>
+              <img src="/assets/sprites/mur_cassable.png" class="legend-sprite" alt="Palettes" />
+              <span>Palettes : à dégager</span>
             </div>
             <div class="legend-row">
-              <img src="/assets/sprites/bombe_poser.png" class="legend-sprite" alt="Bombe" />
-              <span>Bombe / Explosif</span>
+              <img src="/assets/sprites/bombe_poser.png" class="legend-sprite" alt="Fumigène" />
+              <span>Fumigène : se déclenche en 2,5 s</span>
             </div>
             <div class="legend-row">
-              <img src="/assets/sprites/explosion.png" class="legend-sprite" alt="Explosion" />
-              <span>Souffle mortel</span>
+              <img src="/assets/sprites/explosion.png" class="legend-sprite" alt="Fumée" />
+              <span>Fumée : élimine ceux qu'elle touche</span>
             </div>
           </div>
 
@@ -105,7 +106,7 @@
             <strong>Commandes :</strong><br /><br />
             <span class="key">▲</span> <span class="key">▼</span> <span class="key">◄</span>
             <span class="key">►</span> : Se déplacer<br /><br />
-            <span class="key">Espace</span> : Poser une bombe
+            <span class="key">Espace</span> : Poser un fumigène
           </div>
         </div>
       </div>

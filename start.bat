@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 
 echo ===================================================
-echo           Lancement de Bomberman Arena
+echo           Lancement de Bombergreviste
 echo ===================================================
 echo.
 
@@ -42,14 +42,14 @@ if errorlevel 1 (
 
 :: Lancement du serveur backend dans une fenetre separee
 echo [3/4] Demarrage du serveur backend (port 3000)...
-start "Bomberman Arena - Serveur" cmd /k "npm run start --workspace=@bomberman-area/server"
+start "Bombergreviste - Serveur" cmd /k "npm run start --workspace=@bomberman-area/server"
 
 :: Delai d'initialisation du serveur
 ping -n 3 127.0.0.1 >nul
 
 :: Lancement du client frontend dans une fenetre separee
 echo [4/4] Demarrage du client frontend (Vite)...
-start "Bomberman Arena - Client" cmd /k "cd /d ""%~dp0client"" && npm run dev"
+start "Bombergreviste - Client" cmd /k "cd /d ""%~dp0client"" && npm run dev"
 
 :: Attente du demarrage du serveur Vite puis ouverture automatique dans le navigateur
 ping -n 3 127.0.0.1 >nul
@@ -59,12 +59,12 @@ start http://localhost:5173
 
 echo.
 echo ===================================================
-echo  Bomberman Arena est lance avec succes !
+echo  Bombergreviste est lance avec succes !
 echo  - Serveur WebSocket : ws://localhost:3000
 echo  - Client Web        : http://localhost:5173
 echo.
 echo  Pour arreter le jeu, fermez simplement les fenetres
-echo  "Bomberman Arena - Serveur" et "Bomberman Arena - Client".
+echo  "Bombergreviste - Serveur" et "Bombergreviste - Client".
 echo ===================================================
 echo.
 pause

@@ -1,4 +1,4 @@
-/** Les éléments du panneau d'aide (« Manuel tactique ») de `index.html`. */
+/** Les éléments du panneau d'aide (« Règles du jeu ») de `index.html`. */
 export interface HelpPanelElements {
   panel: HTMLElement;
   /** Les boutons qui l'ouvrent : « Instructions de jeu » (connexion) et « ? » (partie). */

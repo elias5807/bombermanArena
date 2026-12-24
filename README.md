@@ -1,4 +1,6 @@
-# Bomberman Arena
+# Bombergréviste
+
+Le jeu du projet Bomberman Arena.
 
 Projet de **Qualité de Développement** (BUT 3 Informatique).  
 Jeu multijoueur en réseau temps réel basé sur une architecture **Client-Serveur autoritaire** avec WebSockets.
@@ -102,7 +104,7 @@ cd client
 npm run dev
 ```
 Ouvrez l'URL affichée (par défaut `http://localhost:5173`) :
-1. Entrez un nom de code (pseudo) et rejoignez la salle d'attente.
+1. Entrez un pseudo et rejoignez le cortège (la salle d'attente).
 2. Le statut des joueurs connectés s'actualise en temps réel.
 3. Cliquez sur **Lancer la partie** (ou attendez que 4 joueurs rejoignent pour un lancement automatique).
 4. Utilisez les flèches du clavier pour vous déplacer et la barre **Espace** pour poser des bombes.

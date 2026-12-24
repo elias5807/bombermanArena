@@ -4,7 +4,7 @@ import type { AppEventBus } from '../core/AppEvents';
 export type ScreenName = 'login' | 'lobby' | 'game';
 
 /** Pseudo envoyé quand le champ est laissé vide. */
-export const DEFAULT_PLAYER_NAME = 'VoleurInconnu';
+export const DEFAULT_PLAYER_NAME = 'Manifestant';
 
 /** Une vue de `ui/` branchée sur le bus, à démonter en fin de session. */
 export interface Disposable {
