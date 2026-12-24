@@ -430,6 +430,63 @@ describe('GameScene', () => {
     });
   });
 
+  describe('bonus', () => {
+    const BOMB_BONUS = { bonusId: 'u1', kind: 'bomb', col: 2, row: 1 } as const;
+    const RANGE_BONUS = { bonusId: 'u2', kind: 'range', col: 3, row: 2 } as const;
+
+    /** Case de chaque bonus affiché, par type. */
+    const bonusCells = () => {
+      const { effects } = layersOf(scene);
+      return {
+        bomb: cellsOf(scene, effects, textures.bonus_bomb),
+        range: cellsOf(scene, effects, textures.bonus_range),
+      };
+    };
+
+    beforeEach(() => {
+      scene.resize({ width: 800, height: 600 });
+      bus.emit('server:GAME_STATE', gameState([ALICE, BOB]));
+    });
+
+    it('apparaît sur sa case, avec le sprite de son type, jusqu’à son ramassage', () => {
+      bus.emit('server:BONUS_SPAWNED', { type: 'BONUS_SPAWNED', ...BOMB_BONUS });
+      bus.emit('server:BONUS_SPAWNED', { type: 'BONUS_SPAWNED', ...RANGE_BONUS });
+      expect(bonusCells()).toEqual({ bomb: ['2,1'], range: ['3,2'] });
+
+      bus.emit('server:BONUS_COLLECTED', {
+        type: 'BONUS_COLLECTED',
+        bonusId: 'u1',
+        playerId: 'p1',
+      });
+      expect(bonusCells()).toEqual({ bomb: [], range: ['3,2'] });
+    });
+
+    it('suit la liste du GAME_STATE, qui fait foi', () => {
+      bus.emit('server:BONUS_SPAWNED', { type: 'BONUS_SPAWNED', ...BOMB_BONUS });
+
+      bus.emit('server:GAME_STATE', { ...gameState([ALICE, BOB]), bonuses: [RANGE_BONUS] });
+
+      expect(bonusCells()).toEqual({ bomb: [], range: ['3,2'] });
+    });
+
+    it('reste affiché pendant une explosion, sous le souffle', () => {
+      bus.emit('server:BONUS_SPAWNED', { type: 'BONUS_SPAWNED', ...BOMB_BONUS });
+      bus.emit('server:BOMB_EXPLODED', {
+        type: 'BOMB_EXPLODED',
+        bombId: 'b1',
+        col: 1,
+        row: 1,
+        affectedCells: [{ col: 2, row: 1 }],
+      });
+
+      const { effects } = layersOf(scene);
+      expect(effects.children.map((sprite) => (sprite as Sprite).texture)).toEqual([
+        textures.bonus_bomb,
+        textures.explosion,
+      ]);
+    });
+  });
+
   it('libère sa vue et ce qu’elle dessine quand elle est détruite, même deux fois', () => {
     scene.resize({ width: 800, height: 600 });
     bus.emit('server:GAME_STATE', gameState([ALICE]));
