@@ -7,6 +7,7 @@ import type {
   Direction,
   JoinRejectionReason,
 } from '@bomberman-area/shared';
+import { BonusField } from './BonusField.js';
 import { DEFAULT_COLUMNS, DEFAULT_ROWS, generateGrid, isWalkable } from './grid.js';
 
 export const MAX_PLAYERS = 4;
@@ -17,8 +18,13 @@ export const MIN_PLAYERS_TO_START = 2;
 /** Délai entre la pose d'une bombe et son explosion, en millisecondes. */
 export const BOMB_FUSE_MS = 2500;
 
-/** Nombre de bombes qu'un joueur peut avoir en même temps sur la carte. */
-export const MAX_BOMBS_PER_PLAYER = 1;
+/** Nombre de bombes qu'un joueur peut avoir en même temps : au départ, puis avec tous les bonus. */
+export const START_BOMBS = 1;
+export const MAX_BOMBS = 4;
+
+/** Portée d'une bombe, en cases : au départ, puis avec tous les bonus. */
+export const START_RANGE = 2;
+export const MAX_RANGE = 5;
 
 /**
  * Délai minimal entre deux déplacements d'un joueur, en millisecondes. Bien plus court que la
@@ -40,6 +46,10 @@ export interface ServerPlayer {
   row: number;
   alive: boolean;
   score: number;
+  /** Nombre de bombes que le joueur peut avoir en même temps. */
+  maxBombs: number;
+  /** Portée des bombes que le joueur pose, en cases. */
+  range: number;
   /** Instant du dernier déplacement accepté, pour limiter la cadence. */
   lastMoveAt: number;
 }
@@ -49,6 +59,8 @@ export interface ServerBomb {
   col: number;
   row: number;
   ownerId: string;
+  /** Portée du joueur au moment de la pose. */
+  range: number;
   timer: NodeJS.Timeout;
 }
 
@@ -60,13 +72,18 @@ export class GameEngine {
   private currentPhase: GamePhase = 'lobby';
   private readonly players = new Map<string, ServerPlayer>();
   private readonly bombs = new Map<string, ServerBomb>();
+  private readonly bonuses: BonusField;
 
   private readonly spawnPoints: { col: number; row: number }[];
+  private readonly random: () => number;
 
-  constructor(columns = DEFAULT_COLUMNS, rows = DEFAULT_ROWS) {
+  /** @param random Hasard de la carte et des bonus : à fixer dans un test. */
+  constructor(columns = DEFAULT_COLUMNS, rows = DEFAULT_ROWS, random: () => number = Math.random) {
     this.columns = columns;
     this.rows = rows;
-    this.map = generateGrid(columns, rows);
+    this.random = random;
+    this.bonuses = new BonusField(random);
+    this.map = generateGrid(columns, rows, random);
 
     this.spawnPoints = [
       { col: 1, row: 1 },
@@ -135,6 +152,8 @@ export class GameEngine {
       row: spawn.row,
       alive: true,
       score: 0,
+      maxBombs: START_BOMBS,
+      range: START_RANGE,
       lastMoveAt: 0,
     };
 
@@ -206,6 +225,7 @@ export class GameEngine {
         rows: this.rows,
       },
       map: this.map.map((row) => [...row]),
+      bonuses: this.bonuses.list(),
     };
   }
 
@@ -221,9 +241,10 @@ export class GameEngine {
     this.currentPhase = 'playing';
 
     // Régénérer une carte fraîche pour la nouvelle partie
-    this.map = generateGrid(this.columns, this.rows);
+    this.map = generateGrid(this.columns, this.rows, this.random);
 
     this.clearBombs();
+    this.bonuses.clear();
 
     // Replacer chaque joueur sur son point de départ
     let i = 0;
@@ -233,6 +254,8 @@ export class GameEngine {
       player.row = spawn.row;
       player.alive = true;
       player.score = 0;
+      player.maxBombs = START_BOMBS;
+      player.range = START_RANGE;
       player.lastMoveAt = 0;
       i++;
     }
@@ -279,8 +302,27 @@ export class GameEngine {
       row: player.row,
       direction,
     });
+    this.collectBonus(player);
 
     return true;
+  }
+
+  /** Donne au joueur le bonus de sa case, s'il y en a un. Au maximum, il le ramasse sans effet. */
+  private collectBonus(player: ServerPlayer): void {
+    const bonus = this.bonuses.take(player.col, player.row);
+    if (!bonus) {
+      return;
+    }
+    if (bonus.kind === 'bomb') {
+      player.maxBombs = Math.min(player.maxBombs + 1, MAX_BOMBS);
+    } else {
+      player.range = Math.min(player.range + 1, MAX_RANGE);
+    }
+    this.broadcast({
+      type: 'BONUS_COLLECTED',
+      bonusId: bonus.bonusId,
+      playerId: player.playerId,
+    });
   }
 
   placeBomb(playerId: string): boolean {
@@ -292,7 +334,7 @@ export class GameEngine {
     const bombCol = player.col;
     const bombRow = player.row;
 
-    if (this.hasBomb(bombCol, bombRow) || this.countBombs(playerId) >= MAX_BOMBS_PER_PLAYER) {
+    if (this.hasBomb(bombCol, bombRow) || this.countBombs(playerId) >= player.maxBombs) {
       return false;
     }
 
@@ -306,6 +348,7 @@ export class GameEngine {
       col: bombCol,
       row: bombRow,
       ownerId: playerId,
+      range: player.range,
       timer,
     };
 
@@ -381,10 +424,8 @@ export class GameEngine {
     const isPlaying = this.currentPhase === 'playing';
     const owner = isPlaying ? this.players.get(bomb.ownerId) : undefined;
 
-    // Portée de la bombe (2 cases)
-    const range = 2;
     for (const d of dirs) {
-      for (let step = 1; step <= range; step++) {
+      for (let step = 1; step <= bomb.range; step++) {
         const nr = bomb.row + (d[0] ?? 0) * step;
         const nc = bomb.col + (d[1] ?? 0) * step;
 
@@ -443,5 +484,17 @@ export class GameEngine {
     });
 
     this.checkGameOver();
+    if (this.currentPhase === 'playing') {
+      this.dropBonuses(destroyedBricks);
+    }
+  }
+
+  private dropBonuses(destroyedBricks: { col: number; row: number }[]): void {
+    for (const { col, row } of destroyedBricks) {
+      const bonus = this.bonuses.drop(col, row);
+      if (bonus) {
+        this.broadcast({ type: 'BONUS_SPAWNED', ...bonus });
+      }
+    }
   }
 }

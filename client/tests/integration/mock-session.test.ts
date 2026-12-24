@@ -37,6 +37,8 @@ const SERVER_MESSAGE_TYPES = Object.keys({
   POSITION_UPDATED: true,
   BOMB_PLACED: true,
   BOMB_EXPLODED: true,
+  BONUS_SPAWNED: true,
+  BONUS_COLLECTED: true,
   GAME_OVER: true,
   JOIN_REJECTED: true,
 } satisfies Record<ServerMessage['type'], true>);

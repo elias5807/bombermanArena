@@ -140,6 +140,33 @@ export interface BombExplodedMessage {
   eliminatedPlayers?: string[];
 }
 
+/** Effet d'un bonus : une bombe de plus en même temps, ou une case de portée de plus. */
+export type BonusKind = 'bomb' | 'range';
+
+/** Un bonus posé sur la carte. */
+export interface BonusState {
+  bonusId: string;
+  kind: BonusKind;
+  col: number;
+  row: number;
+}
+
+/**
+ * Message diffusé quand une brique détruite laisse un bonus, juste après son `BOMB_EXPLODED`.
+ */
+export interface BonusSpawnedMessage extends BonusState {
+  type: 'BONUS_SPAWNED';
+}
+
+/**
+ * Message diffusé quand un joueur ramasse un bonus, juste après son `POSITION_UPDATED`.
+ */
+export interface BonusCollectedMessage {
+  type: 'BONUS_COLLECTED';
+  bonusId: string;
+  playerId: string;
+}
+
 /**
  * Message de synchronisation d'état complet du jeu (au démarrage ou après reconnexion).
  */
@@ -151,6 +178,8 @@ export interface GameStateMessage {
     rows: number;
   };
   map?: number[][];
+  /** Les bonus présents sur la carte. */
+  bonuses?: BonusState[];
 }
 
 /**
@@ -185,5 +214,7 @@ export type ServerMessage =
   | GameStateMessage
   | BombPlacedMessage
   | BombExplodedMessage
+  | BonusSpawnedMessage
+  | BonusCollectedMessage
   | GameOverMessage
   | JoinRejectedMessage;

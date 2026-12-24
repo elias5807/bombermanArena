@@ -3,9 +3,13 @@ import type { ServerMessage } from '@bomberman-area/shared';
 import {
   BOMB_FUSE_MS,
   GameEngine,
-  MAX_BOMBS_PER_PLAYER,
+  MAX_BOMBS,
+  MAX_RANGE,
   MIN_MOVE_INTERVAL_MS,
+  START_BOMBS,
+  START_RANGE,
 } from '../src/game/GameEngine.js';
+import { BONUS_DROP_CHANCE } from '../src/game/BonusField.js';
 import type { WebSocket } from 'ws';
 
 function createMockSocket(): WebSocket {
@@ -76,6 +80,8 @@ describe('règles de jeu', () => {
   let socket: WebSocket;
   let alice: string;
   let bob: string;
+  /** Prochains tirages au sort. Ensuite, le hasard ne donne ni brique ni bonus. */
+  let draws: number[];
 
   /** Messages d'un type donné reçus par Alice. */
   function received<T extends ServerMessage['type']>(type: T) {
@@ -91,13 +97,12 @@ describe('règles de jeu', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    engine = new GameEngine();
+    draws = [];
+    engine = new GameEngine(undefined, undefined, () => draws.shift() ?? 0.99);
     socket = createMockSocket();
     alice = engine.addPlayer(socket, 'Alice')!;
     bob = engine.addPlayer(createMockSocket(), 'Bob')!;
     engine.startGame();
-    // Carte sans brique : seuls la bordure et les piliers restent.
-    engine.map = engine.map.map((row) => row.map((cell) => (cell === 2 ? 0 : cell)));
   });
 
   afterEach(() => {
@@ -133,7 +138,7 @@ describe('règles de jeu', () => {
 
   describe('bombes', () => {
     it('limite le nombre de bombes actives par joueur', () => {
-      for (let i = 0; i < MAX_BOMBS_PER_PLAYER; i++) {
+      for (let i = 0; i < START_BOMBS; i++) {
         place(alice, 1 + i, 1);
         expect(engine.placeBomb(alice)).toBe(true);
       }
@@ -242,6 +247,139 @@ describe('règles de jeu', () => {
 
       expect(engine.movePlayer(alice, 'right')).toBe(false);
       expect(engine.placeBomb(alice)).toBe(false);
+    });
+  });
+
+  describe('bonus', () => {
+    /** Tirages d'une brique qui laisse un bonus : le premier dit qu'il y en a un, le second lequel. */
+    const BOMB_DRAWS = [0, 0];
+    const RANGE_DRAWS = [0, 0.5];
+
+    /** Alice fait sauter la brique (6, 5), à l'abri. */
+    function destroyBrick(): void {
+      engine.map[5]![6] = 2;
+      place(alice, 5, 5);
+      engine.placeBomb(alice);
+      place(alice, 13, 11);
+      vi.advanceTimersByTime(BOMB_FUSE_MS);
+    }
+
+    /** Alice marche sur la case (6, 5). */
+    function walkOnBonus(): void {
+      place(alice, 5, 5);
+      vi.advanceTimersByTime(MIN_MOVE_INTERVAL_MS);
+      expect(engine.movePlayer(alice, 'right')).toBe(true);
+    }
+
+    it.each([
+      ['bomb', BOMB_DRAWS],
+      ['range', RANGE_DRAWS],
+    ])("une brique détruite peut laisser un bonus « %s », annoncé après l'explosion", (kind, d) => {
+      draws = [...d];
+      destroyBrick();
+
+      expect(received('BONUS_SPAWNED')).toEqual([
+        { type: 'BONUS_SPAWNED', bonusId: expect.any(String), kind, col: 6, row: 5 },
+      ]);
+      const { messages } = socket as unknown as { messages: string[] };
+      expect(messages.slice(-2).map((m) => (JSON.parse(m) as ServerMessage).type)).toEqual([
+        'BOMB_EXPLODED',
+        'BONUS_SPAWNED',
+      ]);
+    });
+
+    it("la plupart des briques n'en laissent pas", () => {
+      draws = [BONUS_DROP_CHANCE];
+      destroyBrick();
+
+      expect(received('BONUS_SPAWNED')).toEqual([]);
+    });
+
+    it('un joueur le ramasse en marchant dessus, une seule fois', () => {
+      draws = [...BOMB_DRAWS];
+      destroyBrick();
+      const { bonusId } = received('BONUS_SPAWNED')[0]!;
+      expect(engine.buildGameState().bonuses).toMatchObject([{ bonusId }]);
+
+      walkOnBonus();
+      walkOnBonus();
+
+      expect(received('BONUS_COLLECTED')).toEqual([
+        { type: 'BONUS_COLLECTED', bonusId, playerId: alice },
+      ]);
+      expect(engine.buildGameState().bonuses).toEqual([]);
+    });
+
+    it('« bomb » permet de poser une bombe de plus, à celui qui le ramasse', () => {
+      draws = [...BOMB_DRAWS];
+      destroyBrick();
+      walkOnBonus();
+
+      expect(engine.placeBomb(alice)).toBe(true);
+      place(alice, 5, 5);
+      expect(engine.placeBomb(alice)).toBe(true);
+      place(alice, 5, 7);
+      expect(engine.placeBomb(alice)).toBe(false);
+      expect(engine.getPlayer(bob)).toMatchObject({ maxBombs: START_BOMBS });
+    });
+
+    it('« range » allonge le souffle des bombes posées ensuite', () => {
+      draws = [...RANGE_DRAWS];
+      destroyBrick();
+      place(alice, 5, 5);
+      engine.placeBomb(alice);
+      walkOnBonus();
+      place(alice, 13, 11);
+      vi.advanceTimersByTime(BOMB_FUSE_MS);
+      const rightReach = () =>
+        Math.max(
+          ...received('BOMB_EXPLODED')
+            .at(-1)!
+            .affectedCells.map(({ col }) => col),
+        );
+      // Posée avant le ramassage : la bombe garde la portée de départ.
+      expect(rightReach()).toBe(5 + START_RANGE);
+
+      place(alice, 5, 5);
+      engine.placeBomb(alice);
+      place(alice, 13, 11);
+      vi.advanceTimersByTime(BOMB_FUSE_MS);
+      expect(rightReach()).toBe(5 + START_RANGE + 1);
+    });
+
+    it.each([
+      ['maxBombs', MAX_BOMBS, BOMB_DRAWS],
+      ['range', MAX_RANGE, RANGE_DRAWS],
+    ] as const)('%s ne dépasse pas %i', (stat, max, d) => {
+      engine.getPlayer(alice)![stat] = max;
+      draws = [...d];
+      destroyBrick();
+      walkOnBonus();
+
+      expect(received('BONUS_COLLECTED')).toHaveLength(1);
+      expect(engine.getPlayer(alice)![stat]).toBe(max);
+    });
+
+    it('une nouvelle partie repart sans bonus, ni sur la carte ni chez les joueurs', () => {
+      draws = [...BOMB_DRAWS];
+      destroyBrick();
+      Object.assign(engine.getPlayer(alice)!, { maxBombs: MAX_BOMBS, range: MAX_RANGE });
+      engine.removePlayer(bob);
+      engine.addPlayer(createMockSocket(), 'Chloé');
+
+      engine.startGame();
+
+      expect(engine.buildGameState().bonuses).toEqual([]);
+      expect(engine.getPlayer(alice)).toMatchObject({ maxBombs: START_BOMBS, range: START_RANGE });
+    });
+
+    it("une explosion qui finit la partie n'en laisse pas", () => {
+      draws = [...BOMB_DRAWS];
+      place(bob, 5, 6);
+      destroyBrick();
+
+      expect(engine.phase).toBe('over');
+      expect(received('BONUS_SPAWNED')).toEqual([]);
     });
   });
 
