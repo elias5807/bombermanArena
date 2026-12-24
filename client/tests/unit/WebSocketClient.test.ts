@@ -8,7 +8,7 @@ const joinedAlice: ServerMessage = { type: 'PLAYER_JOINED', playerId: 'p1', play
 const joinedBob: ServerMessage = { type: 'PLAYER_JOINED', playerId: 'p2', playerName: 'Bob' };
 const started: ServerMessage = { type: 'GAME_STARTED', players: ['p1', 'p2'] };
 
-const join: ClientMessage = { type: 'JOIN_LOBBY', playerName: 'Alice' };
+const join: ClientMessage = { type: 'JOIN_LOBBY', playerName: 'Alice', code: 'ABCDE' };
 const move: ClientMessage = { type: 'MOVE', playerId: 'p1', direction: 'up' };
 
 type Listener = (event: unknown) => void;

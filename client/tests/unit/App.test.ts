@@ -82,10 +82,10 @@ describe('App', () => {
       await app.start();
 
       connection.receive(LOBBY_STATUS);
-      app.bus.emit('input:join', { playerName: 'Alice' });
+      app.bus.emit('input:join', { playerName: 'Alice', code: 'ABCDE' });
 
       expect(events).toContainEqual(['server:LOBBY_STATUS', LOBBY_STATUS]);
-      expect(connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Alice' }]);
+      expect(connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Alice', code: 'ABCDE' }]);
     });
 
     it('est sans effet si l’application est déjà démarrée', async () => {
@@ -150,11 +150,11 @@ describe('App', () => {
       events.length = 0;
 
       connection.receive(LOBBY_STATUS);
-      app.bus.emit('input:join', { playerName: 'Alice' });
+      app.bus.emit('input:join', { playerName: 'Alice', code: 'ABCDE' });
 
       expect(connection.handlerCount).toBe(0);
       // Ni server:LOBBY_STATUS, ni connection:error pour un envoi sur une connexion fermée.
-      expect(events).toEqual([['input:join', { playerName: 'Alice' }]]);
+      expect(events).toEqual([['input:join', { playerName: 'Alice', code: 'ABCDE' }]]);
     });
 
     it('est sans effet si l’application n’est pas démarrée', async () => {
@@ -290,7 +290,14 @@ describe('App', () => {
       const { connection, app, events } = setup();
       await app.start();
 
-      app.bus.emit('input:join', { playerName: 'Alice' });
+      app.bus.emit('input:join', { playerName: 'Alice', code: 'ABCDE' });
+      connection.receive({
+        type: 'ROOM_JOINED',
+        playerId: 'p1',
+        code: 'ABCDE',
+        visibility: 'public',
+        inviteUrl: null,
+      });
       connection.receive({ type: 'PLAYER_JOINED', playerId: 'p1', playerName: 'Alice' });
       connection.receive({ type: 'GAME_STARTED', players: ['p1', 'p2'] });
       connection.receive({

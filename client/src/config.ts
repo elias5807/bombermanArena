@@ -3,14 +3,31 @@
  */
 export const DEFAULT_SERVER_URL = 'ws://localhost:3000';
 
+/** Origine de la page dans l'exécutable Windows : personne n'y écoute. */
+const TAURI_HOST = 'tauri.localhost';
+
 /**
- * URL du serveur WebSocket auquel le client se connecte.
+ * URL du serveur qui a servi la page `location` : chez un invité, c'est le PC du créateur de la
+ * partie. Dans l'exécutable, la page vient d'un fichier : c'est `DEFAULT_SERVER_URL`.
+ */
+export function pageServerUrl({ protocol, host }: Pick<Location, 'protocol' | 'host'>): string {
+  if (host === TAURI_HOST || (protocol !== 'http:' && protocol !== 'https:')) {
+    return DEFAULT_SERVER_URL;
+  }
+  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}`;
+}
+
+/**
+ * URL du serveur WebSocket auquel le client se connecte : le serveur qui a servi la page, ou
+ * `DEFAULT_SERVER_URL` en développement, où c'est Vite qui la sert.
  *
  * Surchargeable au build via la variable `VITE_SERVER_URL`
  * (ex. `VITE_SERVER_URL=ws://serveur:3000 npm run build`). Vite l'injecte à la
  * compilation : elle n'est pas modifiable une fois le client construit.
  */
-export const SERVER_URL: string = import.meta.env.VITE_SERVER_URL || DEFAULT_SERVER_URL;
+export const SERVER_URL: string =
+  import.meta.env.VITE_SERVER_URL ||
+  (import.meta.env.PROD ? pageServerUrl(window.location) : DEFAULT_SERVER_URL);
 
 /** Connexions possibles : serveur simulé (`mock`, hors ligne) ou serveur réel (`server`). */
 export type ConnectionMode = 'mock' | 'server';

@@ -20,7 +20,7 @@ if %errorlevel% neq 0 (
 
 :: Installation des dependances si node_modules est absent
 if not exist "node_modules\" (
-    echo [1/4] Installation des dependances [npm ci]...
+    echo [1/3] Installation des dependances [npm ci]...
     call npm ci
     if errorlevel 1 (
         echo [ERREUR] Echec lors de npm ci.
@@ -28,11 +28,11 @@ if not exist "node_modules\" (
         exit /b 1
     )
 ) else (
-    echo [1/4] Dependances detectees.
+    echo [1/3] Dependances detectees.
 )
 
 :: Compilation TypeScript des workspaces
-echo [2/4] Compilation des projets (npm run build --workspaces)...
+echo [2/3] Compilation des projets (npm run build --workspaces)...
 call npm run build --workspaces
 if errorlevel 1 (
     echo [ERREUR] Echec lors de la compilation.
@@ -40,31 +40,26 @@ if errorlevel 1 (
     exit /b 1
 )
 
-:: Lancement du serveur backend dans une fenetre separee
-echo [3/4] Demarrage du serveur backend (port 3000)...
+:: Lancement du serveur dans une fenetre separee : il sert aussi la page du jeu
+echo [3/3] Demarrage du serveur (port 3000)...
 start "Bombergreviste - Serveur" cmd /k "npm run start --workspace=@bomberman-area/server"
 
-:: Delai d'initialisation du serveur
+:: Delai d'initialisation du serveur, puis ouverture du navigateur
 ping -n 3 127.0.0.1 >nul
-
-:: Lancement du client frontend dans une fenetre separee
-echo [4/4] Demarrage du client frontend (Vite)...
-start "Bombergreviste - Client" cmd /k "cd /d ""%~dp0client"" && npm run dev"
-
-:: Attente du demarrage du serveur Vite puis ouverture automatique dans le navigateur
-ping -n 3 127.0.0.1 >nul
-echo.
-echo Ouverture du jeu dans le navigateur (http://localhost:5173)...
-start http://localhost:5173
+start http://localhost:3000
 
 echo.
 echo ===================================================
-echo  Bombergreviste est lance avec succes !
-echo  - Serveur WebSocket : ws://localhost:3000
-echo  - Client Web        : http://localhost:5173
+echo  Bombergreviste est lance !
+echo  - Sur ce PC : http://localhost:3000
+echo  - Pour les autres joueurs : l'adresse affichee dans la
+echo    fenetre du serveur, ou le lien copie depuis le salon.
 echo.
-echo  Pour arreter le jeu, fermez simplement les fenetres
-echo  "Bombergreviste - Serveur" et "Bombergreviste - Client".
+echo  Si Windows demande une autorisation pour Node.js, acceptez
+echo  pour les reseaux publics et prives, sinon personne ne pourra
+echo  rejoindre la partie.
+echo.
+echo  Pour arreter le jeu, fermez la fenetre du serveur.
 echo ===================================================
 echo.
 pause

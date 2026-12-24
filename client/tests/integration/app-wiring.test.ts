@@ -62,12 +62,12 @@ describe('application assemblée : serveur simulé → bus', () => {
       await app.start();
       const events = recordEvents(app.bus);
 
-      app.bus.emit('input:join', { playerName: 'Louka' });
+      app.bus.emit('input:join', { playerName: 'Louka', code: 'ABCDE' });
       await vi.runAllTimersAsync();
 
       expect(events).toEqual([
-        ['input:join', { playerName: 'Louka' }],
-        // Le joueur local est reconnu à l'annonce de sa propre arrivée, le premier message.
+        ['input:join', { playerName: 'Louka', code: 'ABCDE' }],
+        // Le premier message, ROOM_JOINED, donne son identifiant au joueur local.
         ['session:joined', { playerId: 'p1' }],
         ...serverEventsOf(gameSessionScenario.stepsFor('Louka')).slice(0, -1),
         // `GameState` écoute le GAME_OVER final en premier : il publie l'issue aussitôt.
@@ -86,7 +86,7 @@ describe('application assemblée : serveur simulé → bus', () => {
       );
       await app.start();
 
-      app.bus.emit('input:join', { playerName: 'Louka' });
+      app.bus.emit('input:join', { playerName: 'Louka', code: 'ABCDE' });
       await vi.runAllTimersAsync();
 
       expect(lobbySizes).toEqual([1, 2, 3, 4]);
@@ -99,7 +99,7 @@ describe('application assemblée : serveur simulé → bus', () => {
       const app = new App(connection);
       await app.start();
 
-      app.bus.emit('input:join', { playerName: 'Louka' });
+      app.bus.emit('input:join', { playerName: 'Louka', code: 'ABCDE' });
       // Le serveur simulé annonce aussitôt l'arrivée du joueur local : p1.
       await vi.advanceTimersByTimeAsync(10);
       app.bus.emit('input:move', { direction: 'right' });
@@ -107,7 +107,7 @@ describe('application assemblée : serveur simulé → bus', () => {
       app.bus.emit('input:start');
 
       expect(connection.sentMessages).toEqual([
-        { type: 'JOIN_LOBBY', playerName: 'Louka' },
+        { type: 'JOIN_LOBBY', playerName: 'Louka', code: 'ABCDE' },
         { type: 'MOVE', playerId: 'p1', direction: 'right' },
         { type: 'PLACE_BOMB', playerId: 'p1' },
         { type: 'START_GAME' },
@@ -124,7 +124,7 @@ describe('application assemblée : serveur simulé → bus', () => {
       app.bus.on('server:GAME_STATE', () => (gameStates += 1));
       await app.start();
 
-      app.bus.emit('input:join', { playerName: 'Louka' });
+      app.bus.emit('input:join', { playerName: 'Louka', code: 'ABCDE' });
       await vi.runAllTimersAsync();
 
       const [, walls, entities] = scene.view.children;
@@ -147,17 +147,17 @@ describe('application assemblée : serveur simulé → bus', () => {
       const app = new App(new MockServerAdapter(gameSessionScenario));
       await app.start();
       const events = recordEvents(app.bus);
-      app.bus.emit('input:join', { playerName: 'Louka' });
-      // Le joueur local est accueilli (3 messages), puis Bob arrive (2 messages).
+      app.bus.emit('input:join', { playerName: 'Louka', code: 'ABCDE' });
+      // Le joueur local est accueilli (4 messages), puis Bob arrive (2 messages).
       await vi.advanceTimersByTimeAsync(1500);
 
       app.stop();
       await vi.runAllTimersAsync();
 
       expect(events).toEqual([
-        ['input:join', { playerName: 'Louka' }],
+        ['input:join', { playerName: 'Louka', code: 'ABCDE' }],
         ['session:joined', { playerId: 'p1' }],
-        ...serverEventsOf(gameSessionScenario.stepsFor('Louka')).slice(0, 5),
+        ...serverEventsOf(gameSessionScenario.stepsFor('Louka')).slice(0, 6),
         ['connection:closed', undefined],
       ]);
     });
@@ -179,7 +179,7 @@ describe('application assemblée : serveur simulé → bus', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(startedWith).toEqual([]);
 
-      app.bus.emit('input:join', { playerName: 'Louka' });
+      app.bus.emit('input:join', { playerName: 'Louka', code: 'ABCDE' });
       await vi.runAllTimersAsync();
 
       expect(startedWith).toEqual([['p1', 'p2', 'p3', 'p4']]);

@@ -29,7 +29,9 @@ Le projet est structuré sous forme de monorepo npm avec trois workspaces distin
 │   │   │   └── grid.ts         # Génération de la carte et calcul des collisions
 │   │   ├── network/            # Gestion des sockets et du lobby
 │   │   │   ├── connectionManager.ts
-│   │   │   └── lobbyManager.ts
+│   │   │   ├── roomManager.ts  # Parties publiques et privées, retrouvées par leur code
+│   │   │   ├── staticPage.ts   # Sert la page du jeu et /sante
+│   │   │   └── lanAddress.ts   # Adresse du PC à donner aux invités
 │   │   └── index.ts            # Point d'entrée du serveur
 │   └── tests/                  # Tests unitaires du moteur de jeu et serveur
 ├── client/                     # Frontend de bureau hybride (Vite / PixiJS / Tauri)
@@ -54,7 +56,20 @@ Pour lancer le jeu complet (Serveur + Client) en un seul clic sous Windows :
   ```cmd
   .\start.bat
   ```
-Le script installe automatiquement les dépendances si nécessaire (`npm ci`), compile le TypeScript (`npm run build --workspaces`), démarre le serveur backend (port `3000`) et le client Vite (port `5173`) dans deux consoles distinctes, puis ouvre automatiquement le jeu dans votre navigateur.
+Le script installe les dépendances si nécessaire (`npm ci`), compile le projet, démarre le serveur (port `3000`), qui sert aussi la page du jeu, puis ouvre `http://localhost:3000` dans votre navigateur.
+
+### Jouer à plusieurs sur le même réseau
+
+La partie tourne sur le PC de celui qui lance `start.bat`. Les autres joueurs n'installent rien : un navigateur suffit.
+
+1. Le créateur choisit **Héberger une partie**, publique ou privée, puis copie le lien affiché dans le salon.
+2. Les autres ouvrent ce lien. Ils peuvent aussi ouvrir l'adresse affichée dans la fenêtre du serveur et choisir **Rejoindre une partie** : dans la liste si elle est publique, avec son code si elle est privée.
+
+Si personne n'arrive à se connecter :
+
+- **Pare-feu Windows** : autoriser Node.js sur les réseaux publics et privés, quand Windows le demande au premier lancement.
+- **Plusieurs réseaux** : le lien utilise le Wi-Fi en priorité. Les autres adresses du PC sont affichées dans la fenêtre du serveur. Pour en imposer une : `set PUBLIC_URL=http://<adresse>:3000` avant de lancer `start.bat`.
+- **Wi-Fi qui isole les appareils** (fréquent dans une école) : activer le partage de connexion d'un téléphone, y connecter tous les PC, puis créer une nouvelle partie.
 
 ---
 
@@ -69,6 +84,9 @@ Depuis la **racine du projet** :
 ```bash
 docker compose up --build
 ```
+Le jeu s'ouvre sur `http://localhost:3000`. Un conteneur ne connaît pas l'adresse du PC : pour obtenir des liens d'invitation, la donner avec `PUBLIC_URL` (par exemple `http://192.168.1.20:3000`). `PORT_HTTP` change le port publié.
+
+L'image reprend les principes de celle de Fumovolution : construction en deux étapes, utilisateur sans privilège, système de fichiers en lecture seule et contrôle de santé sur `/sante`.
 
 Ou sans Docker Compose :
 
@@ -93,10 +111,11 @@ npm ci
 npm run build --workspaces
 npm run start --workspace=@bomberman-area/server
 ```
+Le jeu s'ouvre sur `http://localhost:3000`.
 
 ---
 
-## Démarrer le Client
+## Démarrer le Client (développement)
 
 Le client se lance depuis le dossier `client/` :
 ```bash
@@ -104,7 +123,7 @@ cd client
 npm run dev
 ```
 Ouvrez l'URL affichée (par défaut `http://localhost:5173`) :
-1. Entrez un pseudo et rejoignez le cortège (la salle d'attente).
+1. Entrez un pseudo, puis hébergez ou rejoignez une partie.
 2. Le statut des joueurs connectés s'actualise en temps réel.
 3. Cliquez sur **Lancer la partie** (ou attendez que 4 joueurs rejoignent pour un lancement automatique).
 4. Utilisez les flèches du clavier pour vous déplacer et la barre **Espace** pour poser des bombes.
@@ -122,7 +141,9 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 
 | Type | Paramètres | Rôle |
 | :--- | :--- | :--- |
-| `JOIN_LOBBY` | `{ playerName: string }` | Demande d'entrée dans la salle d'attente |
+| `CREATE_ROOM` | `{ playerName: string, visibility: 'public'\|'private' }` | Crée une partie et y entre |
+| `LIST_ROOMS` | `{}` | Demande la liste des parties publiques |
+| `JOIN_LOBBY` | `{ playerName: string, code: string }` | Demande d'entrée dans la partie qui a ce code |
 | `MOVE` | `{ playerId: string, direction: 'up'\|'down'\|'left'\|'right' }` | Intention de déplacement |
 | `PLACE_BOMB` | `{ playerId: string }` | Intention de poser une bombe |
 | `START_GAME` | `{}` | Demande de lancement ou de relance, refusée à moins de 2 joueurs |
@@ -131,6 +152,8 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 
 | Type | Données | Rôle |
 | :--- | :--- | :--- |
+| `ROOM_LIST` | `{ rooms: [{ code, hostName, playerCount, maxPlayers }] }` | Parties publiques à rejoindre |
+| `ROOM_JOINED` | `{ playerId, code, visibility, inviteUrl }` | Entrée acceptée, envoyé au seul joueur concerné ; `inviteUrl` peut valoir `null` |
 | `PLAYER_JOINED` | `{ playerId, playerName }` | Notifie l'arrivée d'un joueur |
 | `LOBBY_STATUS` | `{ players: [...] }` | Liste complète des joueurs en attente |
 | `GAME_STARTED` | `{ players: [...] }` | Déclenche le passage en jeu pour tous les clients |
@@ -139,7 +162,7 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 | `BOMB_PLACED` | `{ bombId, playerId, col, row }` | Diffuse la pose d'une bombe sur la grille |
 | `BOMB_EXPLODED` | `{ bombId, affectedCells, destroyedBricks, eliminatedPlayers }` | Résultat de l'explosion, briques détruites et éliminations |
 | `GAME_OVER` | `{ winnerId, scores }` | Fin de partie décidée par le serveur ; `winnerId` vaut `null` en cas d'égalité |
-| `JOIN_REJECTED` | `{ reason: 'lobby_full'\|'game_in_progress' }` | Entrée refusée, envoyé au seul client concerné |
+| `JOIN_REJECTED` | `{ reason: 'lobby_full'\|'game_in_progress'\|'room_not_found'\|'server_full' }` | Entrée refusée, envoyé au seul client concerné |
 
 ### Tester manuellement avec `wscat`
 Dans un terminal séparé :
@@ -149,9 +172,9 @@ wscat -c ws://localhost:3000
 ```
 Puis envoyez :
 ```json
-{"type":"JOIN_LOBBY","playerName":"Agent007"}
+{"type":"CREATE_ROOM","playerName":"Agent007","visibility":"public"}
 ```
-Le serveur répond immédiatement avec `PLAYER_JOINED`, `LOBBY_STATUS` et `GAME_STATE`.
+Le serveur répond immédiatement avec `ROOM_JOINED`, `PLAYER_JOINED`, `LOBBY_STATUS` et `GAME_STATE`.
 
 ---
 

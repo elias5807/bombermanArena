@@ -69,7 +69,17 @@ export const gameSessionScenario: JoinScenario = {
     const bobBomb = { col: 13, row: 3 };
 
     return [
-      // Réponse immédiate à JOIN_LOBBY : l'arrivée, le salon, puis l'état du jeu pour lui seul.
+      {
+        delayMs: 0,
+        message: {
+          type: 'ROOM_JOINED',
+          playerId: 'p1',
+          code: 'ABCDE',
+          visibility: 'public',
+          inviteUrl: null,
+        },
+      },
+      // L'arrivée, le salon, puis l'état du jeu pour lui seul.
       ...arrivalSteps(lobby, 0, 0),
       { delayMs: 0, message: gameStateMessage(lobby.slice(0, 1)) },
       ...arrivalSteps(lobby, 1, 1000),

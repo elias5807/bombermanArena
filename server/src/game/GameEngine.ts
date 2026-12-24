@@ -100,23 +100,28 @@ export class GameEngine {
     this.sendTo(socket, { type: 'JOIN_REJECTED', reason });
   }
 
+  /** Pourquoi un nouveau joueur serait refusé, ou `null` s'il peut entrer. */
+  get joinRefusal(): JoinRejectionReason | null {
+    if (this.currentPhase === 'playing') {
+      return 'game_in_progress';
+    }
+    return this.players.size >= MAX_PLAYERS ? 'lobby_full' : null;
+  }
+
   /**
    * Ajoute un joueur au salon.
    *
+   * @param playerId identifiant du joueur, s'il a déjà été annoncé au client.
    * @returns son identifiant, ou `null` s'il est refusé : une partie est en cours ou le salon
    * est plein. Le client en est alors prévenu.
    */
-  addPlayer(socket: WebSocket, playerName: string): string | null {
-    if (this.currentPhase === 'playing') {
-      this.rejectJoin(socket, 'game_in_progress');
-      return null;
-    }
-    if (this.players.size >= MAX_PLAYERS) {
-      this.rejectJoin(socket, 'lobby_full');
+  addPlayer(socket: WebSocket, playerName: string, playerId: string = randomUUID()): string | null {
+    const refusal = this.joinRefusal;
+    if (refusal) {
+      this.rejectJoin(socket, refusal);
       return null;
     }
 
-    const playerId = randomUUID();
     const others = Array.from(this.players.values());
     const spawn = this.spawnPoints.find(
       ({ col, row }) => !others.some((other) => other.col === col && other.row === row),

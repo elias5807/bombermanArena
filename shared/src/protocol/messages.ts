@@ -1,8 +1,25 @@
 // Messages envoyés par le client vers le serveur
 
+/** Une partie publique figure dans la liste ; une partie privée se rejoint avec son code. */
+export type RoomVisibility = 'public' | 'private';
+
+/** Crée une partie et y fait entrer son créateur. Réponse : `ROOM_JOINED` ou `JOIN_REJECTED`. */
+export interface CreateRoomMessage {
+  type: 'CREATE_ROOM';
+  playerName: string;
+  visibility: RoomVisibility;
+}
+
+/** Demande la liste des parties publiques à rejoindre. Réponse : `ROOM_LIST`. */
+export interface ListRoomsMessage {
+  type: 'LIST_ROOMS';
+}
+
+/** Entre dans la partie `code`, publique ou privée. Réponse : `ROOM_JOINED` ou `JOIN_REJECTED`. */
 export interface JoinLobbyMessage {
   type: 'JOIN_LOBBY';
   playerName: string;
+  code: string;
 }
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
@@ -23,12 +40,42 @@ export interface StartGameMessage {
 }
 
 export type ClientMessage =
+  | CreateRoomMessage
+  | ListRoomsMessage
   | JoinLobbyMessage
   | MoveMessage
   | PlaceBombMessage
   | StartGameMessage;
 
 // Messages envoyés par le serveur vers joueurs
+
+/** Une partie publique, telle que la liste la présente. */
+export interface RoomSummary {
+  code: string;
+  /** Pseudo du plus ancien joueur présent. */
+  hostName: string;
+  playerCount: number;
+  maxPlayers: number;
+}
+
+/** Parties publiques qu'on peut rejoindre : ni pleines, ni en cours. */
+export interface RoomListMessage {
+  type: 'ROOM_LIST';
+  rooms: RoomSummary[];
+}
+
+/**
+ * Entrée acceptée dans une partie, envoyée au seul joueur concerné, avant son `PLAYER_JOINED`.
+ */
+export interface RoomJoinedMessage {
+  type: 'ROOM_JOINED';
+  /** Identifiant du joueur qui reçoit ce message. */
+  playerId: string;
+  code: string;
+  visibility: RoomVisibility;
+  /** Lien qui ouvre le jeu sur cette partie, ou `null` si le serveur ne sert pas la page. */
+  inviteUrl: string | null;
+}
 
 export interface PlayerJoinedMessage {
   type: 'PLAYER_JOINED';
@@ -116,11 +163,15 @@ export interface GameOverMessage {
   scores: { playerId: string; score: number }[];
 }
 
-/** Raison pour laquelle le serveur refuse un `JOIN_LOBBY`. */
-export type JoinRejectionReason = 'lobby_full' | 'game_in_progress';
+/** Raison pour laquelle le serveur refuse un `JOIN_LOBBY` ou un `CREATE_ROOM`. */
+export type JoinRejectionReason =
+  | 'lobby_full'
+  | 'game_in_progress'
+  | 'room_not_found'
+  | 'server_full';
 
 /**
- * Réponse à un `JOIN_LOBBY` refusé, envoyée au seul client concerné. Il peut réessayer.
+ * Réponse à un `JOIN_LOBBY` ou un `CREATE_ROOM` refusé, envoyée au seul client concerné. Il peut réessayer.
  */
 export interface JoinRejectedMessage {
   type: 'JOIN_REJECTED';
@@ -128,6 +179,8 @@ export interface JoinRejectedMessage {
 }
 
 export type ServerMessage =
+  | RoomListMessage
+  | RoomJoinedMessage
   | PlayerJoinedMessage
   | LobbyStatusMessage
   | GameStartedMessage

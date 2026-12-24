@@ -28,6 +28,8 @@ const LOCAL_NAME = 'Louka';
 
 /** Chaque message serveur du protocole partagé : le compilateur signale un oubli. */
 const SERVER_MESSAGE_TYPES = Object.keys({
+  ROOM_LIST: true,
+  ROOM_JOINED: true,
   PLAYER_JOINED: true,
   LOBBY_STATUS: true,
   GAME_STARTED: true,
@@ -66,7 +68,7 @@ async function replay(scenario: Scenario | JoinScenario): Promise<Received[]> {
 
   await connection.connect();
   if (isJoinScenario(scenario)) {
-    connection.send({ type: 'JOIN_LOBBY', playerName: LOCAL_NAME });
+    connection.send({ type: 'JOIN_LOBBY', playerName: LOCAL_NAME, code: 'ABCDE' });
   }
   await vi.runAllTimersAsync();
   connection.disconnect();
@@ -321,6 +323,15 @@ function expectServerRules(received: readonly Received[]): void {
         break;
       }
 
+      case 'ROOM_JOINED':
+        expect(lobby, 'ROOM_JOINED précède l’arrivée du joueur local').toEqual([]);
+        localId = message.playerId;
+        break;
+
+      case 'ROOM_LIST':
+        expect.fail('ROOM_LIST : personne ne l’a demandée');
+        break;
+
       case 'JOIN_REJECTED':
         expect.fail('JOIN_REJECTED : le joueur local a pourtant rejoint le salon');
     }
@@ -363,9 +374,10 @@ describe('session simulée', () => {
 
   describe('game-session', () => {
     it('accueille le joueur local en premier, sous le nom qu’il a envoyé', async () => {
-      const [first] = await replay(gameSessionScenario);
+      const [joined, arrival] = await replay(gameSessionScenario);
 
-      expect(first.message).toEqual({
+      expect(joined.message).toMatchObject({ type: 'ROOM_JOINED', playerId: 'p1' });
+      expect(arrival.message).toEqual({
         type: 'PLAYER_JOINED',
         playerId: 'p1',
         playerName: LOCAL_NAME,
@@ -395,8 +407,10 @@ describe('session simulée', () => {
     it('contient chaque message du protocole, pour montrer tout l’affichage hors ligne', async () => {
       const types = new Set((await replay(gameSessionScenario)).map(({ message }) => message.type));
 
-      // Un refus d'entrer ne peut pas arriver dans une partie en cours.
-      const expected = SERVER_MESSAGE_TYPES.filter((type) => type !== 'JOIN_REJECTED');
+      // Un refus ou la liste des parties n'arrivent pas à un joueur déjà dans une partie.
+      const expected = SERVER_MESSAGE_TYPES.filter(
+        (type) => type !== 'JOIN_REJECTED' && type !== 'ROOM_LIST',
+      );
       expect([...types].sort()).toEqual(expected.sort());
     });
   });

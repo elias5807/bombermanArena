@@ -35,7 +35,58 @@
             <p id="connection-message"></p>
             <button id="btn-retry" class="btn secondary">Réessayer</button>
           </div>
-          <button id="btn-login" class="btn primary" disabled>Rejoindre le cortège</button>
+          <!-- Étapes enchaînées par ui/roomMenu.ts, actives seulement connexion ouverte -->
+          <fieldset id="room-actions" class="room-actions" disabled>
+            <div id="step-menu" class="room-step">
+              <button id="btn-open-host" class="btn primary">Héberger une partie</button>
+              <button id="btn-open-join" class="btn primary">Rejoindre une partie</button>
+            </div>
+
+            <div id="step-host" class="room-step" hidden>
+              <div class="choices" role="radiogroup" aria-label="Visibilité de la partie">
+                <label class="choice">
+                  <input type="radio" name="host-visibility" value="public" checked />
+                  <span>Publique<small>Visible dans la liste</small></span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="host-visibility" value="private" />
+                  <span>Privée<small>Avec un code ou un lien</small></span>
+                </label>
+              </div>
+              <button id="btn-create-room" class="btn primary">Créer la partie</button>
+              <button class="btn secondary btn-back">Retour</button>
+            </div>
+
+            <div id="step-join" class="room-step" hidden>
+              <div class="choices" role="radiogroup" aria-label="Type de partie à rejoindre">
+                <label class="choice">
+                  <input type="radio" name="join-visibility" value="public" checked />
+                  <span>Publique<small>Choisir dans la liste</small></span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="join-visibility" value="private" />
+                  <span>Privée<small>Entrer un code</small></span>
+                </label>
+              </div>
+              <div id="public-rooms">
+                <ul id="room-list" class="room-list"></ul>
+                <p id="no-room" class="no-room">Aucune partie publique pour le moment.</p>
+              </div>
+              <div id="private-room" class="form-group" hidden>
+                <label for="code-input">Code de la partie</label>
+                <input
+                  type="text"
+                  id="code-input"
+                  placeholder="Ex : K7M2P"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                />
+                <button id="btn-join-code" class="btn primary">Rejoindre</button>
+              </div>
+              <button class="btn secondary btn-back">Retour</button>
+            </div>
+          </fieldset>
           <button id="btn-show-help-login" class="btn secondary">Règles du jeu</button>
         </div>
 
@@ -46,6 +97,17 @@
             <h3>Manifestants présents (4 max)</h3>
             <!-- Rempli par ui/lobbyList.ts -->
             <ul class="lobby-players"></ul>
+          </div>
+          <!-- Rempli par ui/invitePanel.ts -->
+          <div id="invite" class="invite" hidden>
+            <p>
+              <span id="invite-visibility"></span> Code :
+              <strong id="invite-code"></strong>
+            </p>
+            <div id="invite-link-row" class="invite-link">
+              <input type="text" id="invite-link" aria-label="Lien d'invitation" readonly />
+              <button id="btn-copy-link" class="btn secondary">Copier le lien</button>
+            </div>
           </div>
           <div class="lobby-actions">
             <button id="btn-leave-lobby" class="btn secondary">Quitter le cortège</button>

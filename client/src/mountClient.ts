@@ -7,8 +7,10 @@ import { GameOverPanel } from './ui/gameOverMessage';
 import { GameTimer } from './ui/gameTimer';
 import { HelpPanel } from './ui/helpPanel';
 import { Hud } from './ui/hud';
+import { InvitePanel } from './ui/invitePanel';
 import { LobbyView } from './ui/lobbyList';
 import { findPageElements } from './ui/pageElements';
+import { readInviteCode, RoomMenu } from './ui/roomMenu';
 import { ScreenNavigator } from './ui/screenNavigator';
 
 /** Ce qu'un test remplace pour monter le client hors d'un navigateur. */
@@ -42,10 +44,22 @@ export function mountClient(page: ParentNode, app: App, options: MountOptions = 
     serverUrl: SERVER_URL,
     retry: () => void app.start(),
   });
+  const roomMenu = new RoomMenu(elements.rooms, app.bus);
+  const openInvite = () => {
+    const code = readInviteCode(window.location.hash);
+    if (code) {
+      roomMenu.openInvite(code);
+    }
+  };
+  openInvite();
+  // Un lien collé dans l'onglet du jeu ne change que le fragment : la page n'est pas rechargée.
+  window.addEventListener('hashchange', openInvite);
+
   const navigation = new ScreenNavigator(elements.navigation, app.bus, {
     session: app,
     mountSessionViews: () => [
       new LobbyView(elements.lobby, app.bus, app.state),
+      new InvitePanel(elements.invite, app.bus),
       new Hud(elements.hudPlayers, app.bus, app.state),
       new GameTimer(elements.timer, app.bus),
       new GameOverPanel(elements.board, app.bus, app.state),

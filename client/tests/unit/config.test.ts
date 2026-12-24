@@ -22,6 +22,18 @@ describe('config', () => {
     expect(SERVER_URL).toBe(DEFAULT_SERVER_URL);
   });
 
+  it.each([
+    ['http:', '192.168.1.20:3000', 'ws://192.168.1.20:3000'],
+    ['https:', 'jeu.example', 'wss://jeu.example'],
+    // L'exécutable, sous Windows puis sous macOS et Linux.
+    ['http:', 'tauri.localhost', 'ws://localhost:3000'],
+    ['tauri:', 'localhost', 'ws://localhost:3000'],
+  ])('page servie par %s//%s : se connecte à %s', async (protocol, host, expected) => {
+    const { pageServerUrl } = await loadConfig();
+
+    expect(pageServerUrl({ protocol, host })).toBe(expected);
+  });
+
   it('utilise VITE_SERVER_URL quand elle est définie', async () => {
     vi.stubEnv('VITE_SERVER_URL', 'ws://serveur:3000');
     const { SERVER_URL } = await loadConfig();
