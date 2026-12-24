@@ -1,9 +1,10 @@
-import { CONNECTION_MODE, SERVER_URL, type ConnectionMode } from './config';
+import { CONNECTION_MODE, type ConnectionMode } from './config';
 import type { AppEventBus, AppEvents } from './core/AppEvents';
 import { EventBus } from './core/EventBus';
 import { bridgeConnection } from './network/connectionBridge';
 import type { IGameConnection } from './network/IGameConnection';
 import { WebSocketClient } from './network/WebSocketClient';
+import { serverAddress } from './serverAddress';
 import { GameState } from './state/GameState';
 
 /**
@@ -22,7 +23,7 @@ export async function createConnection(
   mode: ConnectionMode = CONNECTION_MODE,
 ): Promise<IGameConnection> {
   if (mode === 'server') {
-    return new WebSocketClient(SERVER_URL);
+    return new WebSocketClient(() => serverAddress.url);
   }
   // Comparaison écrite en toutes lettres : c'est elle que Vite sait évaluer au build.
   if (import.meta.env.VITE_CONNECTION_MODE === 'mock') {

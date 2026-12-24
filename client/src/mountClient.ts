@@ -1,7 +1,7 @@
 import type { App } from './App';
-import { SERVER_URL } from './config';
 import { KeyboardInput, type KeyboardSource } from './input/KeyboardInput';
 import { GameView, type GameViewOptions } from './render/GameView';
+import { parseServerAddress, serverAddress, type ServerAddress } from './serverAddress';
 import { ConnectionStatus } from './ui/connectionStatus';
 import { GameOverPanel } from './ui/gameOverMessage';
 import { GameTimer } from './ui/gameTimer';
@@ -12,6 +12,7 @@ import { LobbyView } from './ui/lobbyList';
 import { findPageElements } from './ui/pageElements';
 import { readInviteCode, RoomMenu } from './ui/roomMenu';
 import { ScreenNavigator } from './ui/screenNavigator';
+import { ServerAddressForm } from './ui/serverAddressForm';
 
 /** Ce qu'un test remplace pour monter le client hors d'un navigateur. */
 export interface MountOptions {
@@ -19,6 +20,8 @@ export interface MountOptions {
   rendering?: GameViewOptions;
   /** Émetteur des touches du clavier : `window` par défaut. */
   keyboard?: KeyboardSource;
+  /** Adresse du serveur : celle de l'application par défaut. */
+  server?: ServerAddress;
 }
 
 /**
@@ -38,13 +41,38 @@ export interface MountOptions {
  */
 export function mountClient(page: ParentNode, app: App, options: MountOptions = {}): Promise<void> {
   const elements = findPageElements(page);
+  const { server = serverAddress } = options;
+  const reconnect = () => {
+    app.stop();
+    return app.start();
+  };
 
   new HelpPanel(elements.help);
   new ConnectionStatus(elements.connection, app.bus, {
-    serverUrl: SERVER_URL,
+    server,
     retry: () => void app.start(),
   });
-  const roomMenu = new RoomMenu(elements.rooms, app.bus);
+  const roomMenu = new RoomMenu(elements.rooms, app.bus, {
+    followLink: async (link) => {
+      if (parseServerAddress(link) !== server.url && server.choose(link)) {
+        await reconnect();
+      }
+    },
+  });
+  new ServerAddressForm(elements.server, app.bus, {
+    server,
+    connect: (text) => {
+      if (!server.choose(text)) {
+        return false;
+      }
+      const code = readInviteCode(text);
+      if (code) {
+        roomMenu.openInvite(code);
+      }
+      void reconnect();
+      return true;
+    },
+  });
   const openInvite = () => {
     const code = readInviteCode(window.location.hash);
     if (code) {

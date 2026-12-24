@@ -18,6 +18,14 @@ export function readInviteCode(link: string): string | null {
 /** Les étapes de l'écran de connexion, dont une seule est visible à la fois. */
 export type RoomStep = 'menu' | 'host' | 'join';
 
+export interface RoomMenuOptions {
+  /**
+   * Se connecte au serveur d'un lien d'invitation, si c'est un autre que le serveur actuel. La
+   * promesse se résout une fois l'essai terminé, réussi ou non.
+   */
+  followLink?: (link: string) => Promise<void>;
+}
+
 /** Les éléments de l'écran de connexion que `RoomMenu` affiche ou écoute. */
 export interface RoomMenuElements {
   /** Contient toutes les étapes, leurs boutons « Retour » et leurs choix publique ou privée. */
@@ -48,15 +56,17 @@ export interface RoomMenuElements {
 export class RoomMenu {
   private readonly elements: RoomMenuElements;
   private readonly bus: AppEventBus;
+  private readonly followLink: RoomMenuOptions['followLink'];
   private step: RoomStep = 'menu';
   private open = false;
   private refreshTimer: ReturnType<typeof setInterval> | undefined;
   /** Dernière liste affichée : la redessiner à l'identique ferait perdre le focus du clavier. */
   private displayedRooms = '';
 
-  constructor(elements: RoomMenuElements, bus: AppEventBus) {
+  constructor(elements: RoomMenuElements, bus: AppEventBus, { followLink }: RoomMenuOptions = {}) {
     this.elements = elements;
     this.bus = bus;
+    this.followLink = followLink;
 
     bus.on('connection:opened', () => this.setOpen(true));
     bus.on('connection:closed', () => this.setOpen(false));
@@ -78,7 +88,7 @@ export class RoomMenu {
     for (const radio of this.radios('join-visibility')) {
       radio.addEventListener('change', () => this.show('join'));
     }
-    elements.joinCodeButton.addEventListener('click', () => this.joinWithCode());
+    elements.joinCodeButton.addEventListener('click', () => void this.joinWithCode());
     elements.codeInput.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         elements.joinCodeButton.click();
@@ -148,14 +158,22 @@ export class RoomMenu {
     }
   }
 
-  private joinWithCode(): void {
+  private async joinWithCode(): Promise<void> {
     const { codeInput } = this.elements;
-    const code = readInviteCode(codeInput.value) ?? codeInput.value.trim().toUpperCase();
-    if (code) {
-      this.join(code);
-    } else {
+    const linkCode = readInviteCode(codeInput.value);
+    const code = linkCode ?? codeInput.value.trim().toUpperCase();
+    if (!code) {
       codeInput.focus();
+      return;
     }
+    if (linkCode && this.followLink) {
+      await this.followLink(codeInput.value);
+      // Serveur du lien injoignable : `ConnectionStatus` l'a déjà dit.
+      if (!this.open) {
+        return;
+      }
+    }
+    this.join(code);
   }
 
   private join(code: string): void {

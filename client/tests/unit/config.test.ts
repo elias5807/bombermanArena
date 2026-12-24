@@ -41,6 +41,27 @@ describe('config', () => {
     expect(SERVER_URL).toBe('ws://serveur:3000');
   });
 
+  it.each([
+    ['en développement', false, 'http://localhost:5173', 'server', true],
+    ["dans l'exécutable", true, 'http://tauri.localhost', 'server', true],
+    [
+      'sur une page servie par le serveur de jeu',
+      true,
+      'http://192.168.1.20:3000',
+      'server',
+      false,
+    ],
+    ['avec le serveur simulé', false, 'http://localhost:5173', 'mock', false],
+  ])('choix du serveur %s', async (_place, isProd, page, mode, expected) => {
+    vi.stubEnv('PROD', isProd);
+    vi.stubEnv('VITE_CONNECTION_MODE', mode);
+    vi.stubGlobal('window', { location: new URL(page) });
+    const { CAN_CHOOSE_SERVER } = await loadConfig();
+    vi.unstubAllGlobals();
+
+    expect(CAN_CHOOSE_SERVER).toBe(expected);
+  });
+
   it("utilise le serveur réel, sans avertissement, quand VITE_CONNECTION_MODE n'est pas définie", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubEnv('VITE_CONNECTION_MODE', '');
