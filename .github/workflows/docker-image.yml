@@ -20,6 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Obtenir le dépôt
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
     - name: Créer image docker
       run: docker build --file ./server/Dockerfile --tag bomberman-server:${{ github.sha }} .

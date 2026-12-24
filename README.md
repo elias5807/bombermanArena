@@ -184,7 +184,7 @@ Le projet applique une politique stricte de tests automatisés et de vérificati
 
 ```bash
 # Lancer les tests sur tous les workspaces
-npm test --workspaces
+npm test
 
 # Vérification TypeScript sans émission
 npm run typecheck
@@ -193,8 +193,8 @@ npm run typecheck
 npm run build
 
 # Analyse statique (ESLint) et format (Prettier) de tous les workspaces
-npm run lint --workspaces
-npm run format:check --workspaces
+npm run lint
+npm run format:check
 ```
 
 ---
@@ -214,9 +214,9 @@ Le projet suit des règles de contribution et de qualité de code strictes. Merc
 - **Validation locale obligatoire avant soumission** :
   ```bash
   npm run typecheck
-  npm test --workspaces
-  npm run build --workspaces
-  npm run lint --workspaces
-  npm run format:check --workspaces
+  npm test
+  npm run build
+  npm run lint
+  npm run format:check
   ```
 - **Releases** : Lorsque `develop` est stabilisée, une PR vers `main` est effectuée avec la pose d'un **tag Git** (`vX.Y.Z`).
