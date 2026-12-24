@@ -15,12 +15,12 @@ export interface Scenario {
 }
 
 /**
- * Scénario écrit pour le joueur local : rejoué quand le client envoie `JOIN_LOBBY`, et
+ * Scénario écrit pour le joueur local : rejoué quand le client envoie `CREATE_ROOM` ou `JOIN_LOBBY`, et
  * non dès la connexion, comme le vrai serveur qui ne dit rien à un client hors du lobby.
  */
 export interface JoinScenario {
   readonly name: string;
-  /** Les messages que reçoit le joueur `playerName` après son `JOIN_LOBBY`, dans cet ordre. */
+  /** Les messages que reçoit le joueur `playerName` après son entrée, dans cet ordre. */
   stepsFor(playerName: string): readonly ScenarioStep[];
 }
 
@@ -34,7 +34,7 @@ function isJoinScenario(scenario: Scenario | JoinScenario): scenario is JoinScen
  *
  * Il rejoue son scénario : chaque message est livré aux abonnés une fois son
  * délai écoulé, dans l'ordre. Un `Scenario` démarre dès la connexion ; un
- * `JoinScenario` démarre à chaque `JOIN_LOBBY` reçu, depuis le début. Après
+ * `JoinScenario` démarre à chaque `CREATE_ROOM` ou `JOIN_LOBBY` reçu, depuis le début. Après
  * `disconnect()`, le rejeu s'arrête et reprend du début à la connexion suivante.
  *
  * C'est sa seule réaction : le reste de ce que le client envoie est seulement
@@ -45,7 +45,7 @@ function isJoinScenario(scenario: Scenario | JoinScenario): scenario is JoinScen
  * const connection: IGameConnection = new MockServerAdapter(gameSessionScenario);
  * connection.onMessage((message) => console.log(message.type));
  * await connection.connect();
- * connection.send({ type: 'JOIN_LOBBY', playerName: 'Louka' }); // lance le rejeu
+ * connection.send({ type: 'JOIN_LOBBY', playerName: 'Louka', code: 'ABCDE' }); // lance le rejeu
  */
 export class MockServerAdapter implements IGameConnection {
   private readonly scenario: Scenario | JoinScenario;
@@ -83,7 +83,8 @@ export class MockServerAdapter implements IGameConnection {
     // Une copie, comme si le message avait été sérialisé : l'appelant peut le modifier ensuite.
     this.sent.push(structuredClone(message));
 
-    if (message.type === 'JOIN_LOBBY' && isJoinScenario(this.scenario)) {
+    const joins = message.type === 'JOIN_LOBBY' || message.type === 'CREATE_ROOM';
+    if (joins && isJoinScenario(this.scenario)) {
       this.replay(this.scenario.stepsFor(message.playerName));
     }
   }

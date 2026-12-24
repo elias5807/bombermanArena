@@ -2,16 +2,20 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import type { AppEvents } from '../../src/core/AppEvents';
 import { EventBus } from '../../src/core/EventBus';
-import {
-  DEFAULT_PLAYER_NAME,
-  ScreenNavigator,
-  type ScreenName,
-} from '../../src/ui/screenNavigator';
+import { ScreenNavigator, type ScreenName } from '../../src/ui/screenNavigator';
 import { recordEvents } from '../helpers/recordEvents';
 
 const GAME_STARTED: AppEvents['server:GAME_STARTED'] = {
   type: 'GAME_STARTED',
   players: ['p1', 'p2'],
+};
+
+const ROOM_JOINED: AppEvents['server:ROOM_JOINED'] = {
+  type: 'ROOM_JOINED',
+  playerId: 'p1',
+  code: 'ABCDE',
+  visibility: 'public',
+  inviteUrl: null,
 };
 
 /** Un écran de `index.html` : seul celui de connexion est visible au chargement. */
@@ -30,8 +34,6 @@ function setup() {
   const screens = { login: screen(false), lobby: screen(true), game: screen(true) };
   const elements = {
     screens,
-    pseudoInput: document.createElement('input'),
-    joinButton: document.createElement('button'),
     startButton: document.createElement('button'),
     leaveLobbyButton: document.createElement('button'),
     quitButton: document.createElement('button'),
@@ -51,8 +53,6 @@ function setup() {
     (Object.keys(screens) as ScreenName[]).filter(
       (name) => !screens[name].classList.contains('hidden'),
     );
-  const pressKey = (key: string) =>
-    elements.pseudoInput.dispatchEvent(new KeyboardEvent('keydown', { key }));
   const named = (name: keyof AppEvents) => events.filter(([event]) => event === name);
 
   return {
@@ -63,7 +63,6 @@ function setup() {
     mountSessionViews,
     navigator,
     visible,
-    pressKey,
     named,
   };
 }
@@ -71,7 +70,7 @@ function setup() {
 /** Une navigation déjà dans le salon. */
 function inLobby() {
   const context = setup();
-  context.elements.joinButton.click();
+  context.bus.emit('server:ROOM_JOINED', ROOM_JOINED);
   return context;
 }
 
@@ -92,54 +91,31 @@ describe('ScreenNavigator', () => {
   });
 
   it('impose son écran au DOM, même si plusieurs écrans étaient visibles', () => {
-    const { elements, visible } = setup();
+    const { bus, elements, visible } = setup();
     elements.screens.game.classList.remove('hidden');
 
-    elements.joinButton.click();
+    bus.emit('server:ROOM_JOINED', ROOM_JOINED);
 
     expect(visible()).toEqual(['lobby']);
   });
 
   describe('connexion → salon', () => {
-    it('« Rejoindre » publie input:join avec le pseudo sans espaces, puis affiche le salon', () => {
-      const { elements, navigator, visible, named } = setup();
-      elements.pseudoInput.value = '  Agent007 ';
+    it('server:ROOM_JOINED affiche le salon', () => {
+      const { bus, navigator, visible } = setup();
 
-      elements.joinButton.click();
+      bus.emit('server:ROOM_JOINED', ROOM_JOINED);
 
-      expect(named('input:join')).toEqual([['input:join', { playerName: 'Agent007' }]]);
       expect(navigator.screen).toBe('lobby');
       expect(visible()).toEqual(['lobby']);
     });
 
-    it.each(['', '   '])('un pseudo vide (%j) devient DEFAULT_PLAYER_NAME', (pseudo) => {
-      const { elements, named } = setup();
-      elements.pseudoInput.value = pseudo;
+    it('un refus laisse l’écran de connexion affiché', () => {
+      const { bus, navigator, mounted } = setup();
 
-      elements.joinButton.click();
+      bus.emit('server:JOIN_REJECTED', { type: 'JOIN_REJECTED', reason: 'room_not_found' });
 
-      expect(named('input:join')).toEqual([['input:join', { playerName: DEFAULT_PLAYER_NAME }]]);
-    });
-
-    it('Entrée dans le champ du pseudo rejoint, les autres touches non', () => {
-      const { navigator, pressKey, named } = setup();
-
-      pressKey('a');
-      expect(named('input:join')).toHaveLength(0);
-
-      pressKey('Enter');
-      expect(named('input:join')).toHaveLength(1);
-      expect(navigator.screen).toBe('lobby');
-    });
-
-    it('Entrée ne fait rien tant que « Rejoindre » est désactivé', () => {
-      const { elements, navigator, pressKey, named } = setup();
-      elements.joinButton.disabled = true;
-
-      pressKey('Enter');
-
-      expect(named('input:join')).toHaveLength(0);
       expect(navigator.screen).toBe('login');
+      expect(mounted).toHaveLength(1);
     });
   });
 
@@ -236,7 +212,7 @@ describe('ScreenNavigator', () => {
       const { bus, elements, navigator, visible } = inGame();
 
       elements.quitButton.click();
-      elements.joinButton.click();
+      bus.emit('server:ROOM_JOINED', ROOM_JOINED);
       bus.emit('server:GAME_STARTED', GAME_STARTED);
 
       expect(navigator.screen).toBe('game');

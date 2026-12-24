@@ -98,13 +98,26 @@ async function mount() {
 
 type Client = Awaited<ReturnType<typeof mount>>;
 
+/** Alice donne son pseudo et crée une partie publique. */
+function hostAsAlice(): void {
+  element<HTMLInputElement>('#pseudo-input').value = 'Alice';
+  click('#btn-open-host');
+  click('#btn-create-room');
+}
+
 /**
- * Alice rejoint le salon : le serveur l'annonce, lui envoie l'état du jeu (comme le vrai
+ * Alice crée une partie : le serveur l'accepte, l'annonce, lui envoie l'état du jeu (comme le vrai
  * serveur à chaque arrivée), puis Bob arrive.
  */
 function joinLobby({ connection }: Client): void {
-  element<HTMLInputElement>('#pseudo-input').value = 'Alice';
-  click('#btn-login');
+  hostAsAlice();
+  connection.receive({
+    type: 'ROOM_JOINED',
+    playerId: 'p1',
+    code: 'ABCDE',
+    visibility: 'public',
+    inviteUrl: 'http://192.168.1.20:3000/#partie=ABCDE',
+  });
   connection.receive({ type: 'PLAYER_JOINED', playerId: 'p1', playerName: 'Alice' });
   connection.receive({ type: 'LOBBY_STATUS', players: [{ playerId: 'p1', playerName: 'Alice' }] });
   connection.receive({ type: 'GAME_STATE', players: [ALICE], grid: { columns: 15, rows: 13 } });
@@ -144,21 +157,26 @@ describe('client monté sur index.html', () => {
     document.body.replaceChildren();
   });
 
-  it('ouvre la connexion une fois branché : écran de connexion, « Rejoindre » actif', async () => {
+  it('ouvre la connexion une fois branché : écran de connexion, actions possibles', async () => {
     const { connection } = await mount();
 
     expect(connection.connectCalls).toBe(1);
     expect(visibleScreens()).toEqual(['#login-screen']);
-    expect(element<HTMLButtonElement>('#btn-login').disabled).toBe(false);
+    expect(element<HTMLFieldSetElement>('#room-actions').disabled).toBe(false);
     expect(isShown('#help-panel')).toBe(false);
   });
 
-  it('rejoindre : le pseudo part au serveur, le salon affiche les joueurs', async () => {
+  it('héberger : le pseudo part au serveur, le salon affiche l’invitation et les joueurs', async () => {
     const client = await mount();
 
     joinLobby(client);
 
-    expect(client.connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Alice' }]);
+    expect(client.connection.sent).toEqual([
+      { type: 'CREATE_ROOM', playerName: 'Alice', visibility: 'public' },
+    ]);
+    expect(element('#invite').hidden).toBe(false);
+    expect(element('#invite-code').textContent).toBe('ABCDE');
+    expect(element<HTMLInputElement>('#invite-link').value).toContain('#partie=ABCDE');
     expect(visibleScreens()).toEqual(['#lobby-screen']);
     expect(texts('.lobby-player span:not(.status)').slice(0, 2)).toEqual([
       'P1: Alice (vous)',
@@ -174,7 +192,7 @@ describe('client monté sur index.html', () => {
     click('#btn-start-game');
     await serverStartsGame(client);
 
-    expect(client.sentTypes()).toEqual(['JOIN_LOBBY', 'START_GAME']);
+    expect(client.sentTypes()).toEqual(['CREATE_ROOM', 'START_GAME']);
     expect(visibleScreens()).toEqual(['#game-screen']);
     expect(sceneContent(client.renderer.current).players).toBe(2);
     expect(texts('.player-name')).toEqual(['Alice (vous)', 'Bob']);
@@ -186,7 +204,7 @@ describe('client monté sur index.html', () => {
 
     click('#btn-start-game');
     await settle();
-    expect(client.sentTypes()).toEqual(['JOIN_LOBBY', 'START_GAME']);
+    expect(client.sentTypes()).toEqual(['CREATE_ROOM', 'START_GAME']);
     expect(visibleScreens()).toEqual(['#lobby-screen']);
     expect(client.renderer.scenes).toHaveLength(0);
 
@@ -210,7 +228,7 @@ describe('client monté sur index.html', () => {
     joinLobby(client);
     // L'état reçu dans le salon dit Alice en vie : seul l'écran affiché retient le clavier.
     client.press('ArrowRight');
-    expect(client.sentTypes()).toEqual(['JOIN_LOBBY']);
+    expect(client.sentTypes()).toEqual(['CREATE_ROOM']);
 
     click('#btn-start-game');
     await serverStartsGame(client);
@@ -257,10 +275,9 @@ describe('client monté sur index.html', () => {
     expect(client.sentTypes().at(-1)).toBe('START_GAME');
   });
 
-  it('entrée refusée : retour à l’écran de connexion avec la raison, puis nouvel essai', async () => {
+  it('entrée refusée : la raison s’affiche sur l’écran de connexion, puis nouvel essai', async () => {
     const client = await mount();
-    element<HTMLInputElement>('#pseudo-input').value = 'Alice';
-    click('#btn-login');
+    hostAsAlice();
 
     client.connection.receive({ type: 'JOIN_REJECTED', reason: 'game_in_progress' });
 
@@ -275,6 +292,19 @@ describe('client monté sur index.html', () => {
     expect(visibleScreens()).toEqual(['#lobby-screen']);
     expect(element('#connection-status').hidden).toBe(true);
     expect(client.connection.connectCalls).toBe(1);
+  });
+
+  it('un lien d’invitation ouvre la partie privée : il ne reste que le pseudo à donner', async () => {
+    window.location.hash = '#partie=K7M2P';
+    const { connection } = await mount();
+    window.location.hash = '';
+
+    expect(element('#step-join').hidden).toBe(false);
+    expect(element('#private-room').hidden).toBe(false);
+    element<HTMLInputElement>('#pseudo-input').value = 'Bob';
+    click('#btn-join-code');
+
+    expect(connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Bob', code: 'K7M2P' }]);
   });
 
   it('une partie relancée sur l’écran de fin repart d’un plateau neuf', async () => {

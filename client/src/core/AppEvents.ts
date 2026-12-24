@@ -1,4 +1,9 @@
-import type { GameOverMessage, MoveMessage, ServerMessage } from '@shared/protocol/messages';
+import type {
+  GameOverMessage,
+  MoveMessage,
+  RoomVisibility,
+  ServerMessage,
+} from '@shared/protocol/messages';
 import type { EventBus } from './EventBus';
 
 /** Direction d'un déplacement, telle que le protocole partagé la définit. */
@@ -39,8 +44,12 @@ export type ServerEvents = {
  * (`input/`, `ui/`) ; le pont connexion ↔ bus en fait des messages pour le serveur.
  */
 export interface InputEvents {
-  /** Rejoindre la salle d'attente sous ce nom. */
-  'input:join': { playerName: string };
+  /** Créer une partie sous ce nom et y entrer. */
+  'input:host': { playerName: string; visibility: RoomVisibility };
+  /** Rejoindre sous ce nom la partie qui a ce code. */
+  'input:join': { playerName: string; code: string };
+  /** Demander la liste des parties publiques : la réponse est `server:ROOM_LIST`. */
+  'input:listRooms': undefined;
   /** Se déplacer d'une case. */
   'input:move': { direction: Direction };
   /** Poser une bombe. Transmis au serveur via PLACE_BOMB. */
@@ -55,10 +64,7 @@ export interface InputEvents {
 export interface SessionEvents {
   /**
    * Le joueur local a rejoint la salle d'attente sous cet identifiant. Publié une
-   * fois après chaque `JOIN_LOBBY`, juste avant le `server:PLAYER_JOINED` qui l'annonce.
-   *
-   * PROVISOIRE : le serveur ne dit pas au client quel est son identifiant ; le pont le
-   * déduit (voir `bridgeConnection`). Les abonnés n'ont pas à savoir comment.
+   * fois par entrée dans une partie, juste avant le `server:ROOM_JOINED` qui la confirme.
    */
   'session:joined': { playerId: string };
 }

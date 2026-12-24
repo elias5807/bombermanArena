@@ -9,7 +9,7 @@ import type { ClientMessage, ServerMessage } from '@shared/protocol/messages';
  */
 describe('protocole partagé avec le serveur', () => {
   it('accepte les messages du lobby tels que définis par le serveur', () => {
-    const join: ClientMessage = { type: 'JOIN_LOBBY', playerName: 'Alice' };
+    const join: ClientMessage = { type: 'JOIN_LOBBY', playerName: 'Alice', code: 'ABCDE' };
     const joined: ServerMessage = { type: 'PLAYER_JOINED', playerId: 'p1', playerName: 'Alice' };
     const status: ServerMessage = {
       type: 'LOBBY_STATUS',

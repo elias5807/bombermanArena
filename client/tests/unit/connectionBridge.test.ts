@@ -13,8 +13,14 @@ function playerJoined(player: typeof ALICE): ServerMessage {
   return { type: 'PLAYER_JOINED', ...player };
 }
 
+/** L'entrée acceptée : le seul message qui donne au client son identifiant. */
+function roomJoined({ playerId }: typeof ALICE): ServerMessage {
+  return { type: 'ROOM_JOINED', playerId, code: 'ABCDE', visibility: 'public', inviteUrl: null };
+}
+
 /** Chaque message serveur du protocole partagé, et l'événement sous lequel il doit être publié. */
 const SERVER_MESSAGES: [event: RecordedEvent[0], message: ServerMessage][] = [
+  ['server:ROOM_LIST', { type: 'ROOM_LIST', rooms: [] }],
   ['server:PLAYER_JOINED', playerJoined(ALICE)],
   ['server:LOBBY_STATUS', { type: 'LOBBY_STATUS', players: [ALICE, BOB] }],
   ['server:GAME_STARTED', { type: 'GAME_STARTED', players: ['p1', 'p2'] }],
@@ -88,9 +94,27 @@ describe('bridgeConnection', () => {
     it('envoie JOIN_LOBBY pour input:join', () => {
       const { connection, bus } = setup();
 
-      bus.emit('input:join', { playerName: 'Louka' });
+      bus.emit('input:join', { playerName: 'Louka', code: 'ABCDE' });
 
-      expect(connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Louka' }]);
+      expect(connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Louka', code: 'ABCDE' }]);
+    });
+
+    it('envoie CREATE_ROOM pour input:host', () => {
+      const { connection, bus } = setup();
+
+      bus.emit('input:host', { playerName: 'Louka', visibility: 'private' });
+
+      expect(connection.sent).toEqual([
+        { type: 'CREATE_ROOM', playerName: 'Louka', visibility: 'private' },
+      ]);
+    });
+
+    it('envoie LIST_ROOMS pour input:listRooms', () => {
+      const { connection, bus } = setup();
+
+      bus.emit('input:listRooms');
+
+      expect(connection.sent).toEqual([{ type: 'LIST_ROOMS' }]);
     });
 
     it("n'envoie rien pour input:bomb tant que le joueur n'a pas rejoint le lobby", () => {
@@ -104,12 +128,12 @@ describe('bridgeConnection', () => {
     it('envoie PLACE_BOMB pour input:bomb quand le joueur est dans le lobby', () => {
       const { connection, bus } = setup();
 
-      bus.emit('input:join', { playerName: 'Alice' });
-      connection.receive(playerJoined(ALICE));
+      bus.emit('input:join', { playerName: 'Alice', code: 'ABCDE' });
+      connection.receive(roomJoined(ALICE));
       bus.emit('input:bomb');
 
       expect(connection.sent).toEqual([
-        { type: 'JOIN_LOBBY', playerName: 'Alice' },
+        { type: 'JOIN_LOBBY', playerName: 'Alice', code: 'ABCDE' },
         { type: 'PLACE_BOMB', playerId: 'p1' },
       ]);
     });
@@ -126,145 +150,56 @@ describe('bridgeConnection', () => {
       const { connection, bus, events } = setup();
       connection.open = false;
 
-      expect(() => bus.emit('input:join', { playerName: 'Louka' })).not.toThrow();
+      expect(() => bus.emit('input:join', { playerName: 'Louka', code: 'ABCDE' })).not.toThrow();
 
       expect(connection.sent).toEqual([]);
       expect(events).toEqual([
         ['connection:error', { error: new Error('FakeConnection : la connexion est fermée.') }],
-        ['input:join', { playerName: 'Louka' }],
+        ['input:join', { playerName: 'Louka', code: 'ABCDE' }],
       ]);
     });
   });
 
-  // Règle provisoire, à trancher avec le Backend : voir le commentaire de bridgeConnection.
-  describe('identifiant du joueur dans MOVE (provisoire)', () => {
-    it('envoie MOVE avec le playerId du premier PLAYER_JOINED reçu après JOIN_LOBBY', () => {
-      const { connection, bus } = setup();
+  describe('identifiant du joueur local', () => {
+    it('publie session:joined juste avant le ROOM_JOINED qui le donne', () => {
+      const { connection, events } = setup();
 
-      bus.emit('input:join', { playerName: 'Alice' });
+      connection.receive(roomJoined(ALICE));
+
+      expect(events).toEqual([
+        ['session:joined', { playerId: 'p1' }],
+        ['server:ROOM_JOINED', roomJoined(ALICE)],
+      ]);
+    });
+
+    it("l'envoie dans MOVE, même après l'arrivée d'un autre joueur", () => {
+      const { connection, bus } = setup();
+      connection.receive(roomJoined(ALICE));
       connection.receive(playerJoined(ALICE));
+      connection.receive(playerJoined(BOB));
+
       bus.emit('input:move', { direction: 'left' });
 
-      expect(connection.sent).toEqual([
-        { type: 'JOIN_LOBBY', playerName: 'Alice' },
-        { type: 'MOVE', playerId: 'p1', direction: 'left' },
-      ]);
+      expect(connection.sent).toEqual([{ type: 'MOVE', playerId: 'p1', direction: 'left' }]);
     });
 
-    it('garde cet identifiant quand un autre joueur arrive ensuite', () => {
+    it("n'envoie pas MOVE tant que le serveur n'a pas accepté le joueur", () => {
       const { connection, bus } = setup();
-      bus.emit('input:join', { playerName: 'Alice' });
       connection.receive(playerJoined(ALICE));
 
-      connection.receive(playerJoined(BOB));
-      bus.emit('input:move', { direction: 'up' });
-
-      expect(connection.sent.at(-1)).toEqual({ type: 'MOVE', playerId: 'p1', direction: 'up' });
-    });
-
-    it("n'envoie pas MOVE tant que le joueur n'a pas demandé à rejoindre le lobby", () => {
-      const { connection, bus } = setup();
-
-      connection.receive(playerJoined(ALICE));
       bus.emit('input:move', { direction: 'up' });
 
       expect(connection.sent).toEqual([]);
     });
 
-    it("n'envoie pas MOVE entre JOIN_LOBBY et l'arrivée de PLAYER_JOINED", () => {
+    it('prend le nouvel identifiant quand le joueur entre dans une autre partie', () => {
       const { connection, bus } = setup();
-      connection.receive(playerJoined(ALICE));
-      bus.emit('input:join', { playerName: 'Bob' });
+      connection.receive(roomJoined(ALICE));
+      connection.receive(roomJoined(BOB));
 
-      // LOBBY_STATUS cite des joueurs, mais ne dit pas lequel nous sommes.
-      connection.receive({ type: 'LOBBY_STATUS', players: [ALICE] });
-      bus.emit('input:move', { direction: 'up' });
-      connection.receive(playerJoined(BOB));
       bus.emit('input:move', { direction: 'down' });
 
-      expect(connection.sent).toEqual([
-        { type: 'JOIN_LOBBY', playerName: 'Bob' },
-        { type: 'MOVE', playerId: 'p2', direction: 'down' },
-      ]);
-    });
-
-    it("oublie l'identifiant quand le joueur rejoint à nouveau le lobby", () => {
-      const { connection, bus } = setup();
-      bus.emit('input:join', { playerName: 'Alice' });
-      connection.receive(playerJoined(ALICE));
-
-      bus.emit('input:join', { playerName: 'Alice' });
-      bus.emit('input:move', { direction: 'up' });
-      connection.receive(playerJoined(BOB));
-      bus.emit('input:move', { direction: 'down' });
-
-      expect(connection.sent.slice(2)).toEqual([
-        { type: 'MOVE', playerId: 'p2', direction: 'down' },
-      ]);
-    });
-
-    it("n'attend pas d'identifiant quand JOIN_LOBBY n'a pas pu partir", () => {
-      const { connection, bus } = setup();
-      connection.open = false;
-      bus.emit('input:join', { playerName: 'Alice' });
-      connection.open = true;
-
-      connection.receive(playerJoined(ALICE));
-      bus.emit('input:move', { direction: 'up' });
-
-      expect(connection.sent).toEqual([]);
-    });
-  });
-
-  describe('session:joined (provisoire)', () => {
-    it("publie l'identifiant du joueur local, juste avant le PLAYER_JOINED qui l'annonce", () => {
-      const { connection, bus, events } = setup();
-
-      bus.emit('input:join', { playerName: 'Alice' });
-      connection.receive(playerJoined(ALICE));
-
-      expect(events.slice(1)).toEqual([
-        ['session:joined', { playerId: 'p1' }],
-        ['server:PLAYER_JOINED', playerJoined(ALICE)],
-      ]);
-    });
-
-    it("ne le publie qu'une fois : les arrivées suivantes sont celles des autres", () => {
-      const { connection, bus, events } = setup();
-      bus.emit('input:join', { playerName: 'Alice' });
-
-      connection.receive(playerJoined(ALICE));
-      connection.receive(playerJoined(BOB));
-
-      expect(events.filter(([name]) => name === 'session:joined')).toEqual([
-        ['session:joined', { playerId: 'p1' }],
-      ]);
-    });
-
-    it("ne publie rien sans JOIN_LOBBY, ni quand JOIN_LOBBY n'a pas pu partir", () => {
-      const { connection, bus, events } = setup();
-      connection.receive(playerJoined(ALICE));
-      connection.open = false;
-      bus.emit('input:join', { playerName: 'Bob' });
-      connection.open = true;
-
-      connection.receive(playerJoined(BOB));
-
-      expect(events.map(([name]) => name)).not.toContain('session:joined');
-    });
-
-    it('le publie à nouveau après chaque nouveau JOIN_LOBBY', () => {
-      const { connection, bus, events } = setup();
-      bus.emit('input:join', { playerName: 'Alice' });
-      connection.receive(playerJoined(ALICE));
-
-      bus.emit('input:join', { playerName: 'Bob' });
-      connection.receive(playerJoined(BOB));
-
-      expect(events.filter(([name]) => name === 'session:joined')).toEqual([
-        ['session:joined', { playerId: 'p1' }],
-        ['session:joined', { playerId: 'p2' }],
-      ]);
+      expect(connection.sent).toEqual([{ type: 'MOVE', playerId: 'p2', direction: 'down' }]);
     });
   });
 
@@ -281,14 +216,14 @@ describe('bridgeConnection', () => {
 
     it("n'envoie plus les demandes du joueur", () => {
       const { connection, bus, unbridge } = setup();
-      bus.emit('input:join', { playerName: 'Alice' });
-      connection.receive(playerJoined(ALICE));
+      bus.emit('input:join', { playerName: 'Alice', code: 'ABCDE' });
+      connection.receive(roomJoined(ALICE));
 
       unbridge();
-      bus.emit('input:join', { playerName: 'Alice' });
+      bus.emit('input:join', { playerName: 'Alice', code: 'ABCDE' });
       bus.emit('input:move', { direction: 'up' });
 
-      expect(connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Alice' }]);
+      expect(connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Alice', code: 'ABCDE' }]);
     });
   });
 

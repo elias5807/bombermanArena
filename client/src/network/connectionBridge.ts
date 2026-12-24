@@ -17,43 +17,37 @@ import type { IGameConnection } from './IGameConnection';
  * @returns la fonction qui défait le pont : plus rien ne passe, dans aucun sens.
  */
 export function bridgeConnection(connection: IGameConnection, bus: AppEventBus): () => void {
-  // PROVISOIRE, à trancher avec le Backend : `MOVE` exige un `playerId`, mais aucun message
-  // du serveur ne dit au client lequel est le sien (`PLAYER_JOINED` a la même forme pour lui
-  // et pour les autres). En attendant, on prend celui du premier `PLAYER_JOINED` reçu après
-  // l'envoi de `JOIN_LOBBY` : le serveur actuel annonce au nouveau venu sa propre arrivée
-  // avant celle des suivants. Rien dans le protocole ne le garantit.
+  /** Identifiant du joueur local, donné par le serveur à son entrée dans une partie. */
   let ownPlayerId: string | undefined;
-  let awaitingOwnJoin = false;
 
-  /** @returns `false` si le message n'a pas pu partir. */
-  function send(message: ClientMessage): boolean {
+  function send(message: ClientMessage): void {
     try {
       connection.send(message);
-      return true;
     } catch (error) {
       bus.emit('connection:error', { error });
-      return false;
     }
   }
 
   const unsubscribers = [
     connection.onMessage((message) => {
-      if (awaitingOwnJoin && message.type === 'PLAYER_JOINED') {
+      if (message.type === 'ROOM_JOINED') {
         ownPlayerId = message.playerId;
-        awaitingOwnJoin = false;
         bus.emit('session:joined', { playerId: ownPlayerId });
-      }
-
-      if (message.type === 'JOIN_REJECTED') {
-        awaitingOwnJoin = false;
       }
 
       bus.emit(`server:${message.type}`, message);
     }),
 
-    bus.on('input:join', ({ playerName }) => {
-      ownPlayerId = undefined;
-      awaitingOwnJoin = send({ type: 'JOIN_LOBBY', playerName });
+    bus.on('input:host', ({ playerName, visibility }) => {
+      send({ type: 'CREATE_ROOM', playerName, visibility });
+    }),
+
+    bus.on('input:join', ({ playerName, code }) => {
+      send({ type: 'JOIN_LOBBY', playerName, code });
+    }),
+
+    bus.on('input:listRooms', () => {
+      send({ type: 'LIST_ROOMS' });
     }),
 
     bus.on('input:move', ({ direction }) => {

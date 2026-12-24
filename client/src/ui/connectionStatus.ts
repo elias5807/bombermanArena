@@ -6,8 +6,10 @@ export const CONNECTION_LOST_MESSAGE = 'Connexion au serveur perdue.';
 
 /** Message affiché quand le serveur refuse l'entrée dans la salle d'attente. */
 export const JOIN_REJECTED_MESSAGES: Readonly<Record<JoinRejectionReason, string>> = {
-  lobby_full: "La salle d'attente est pleine. Réessayez quand une place se libère.",
+  lobby_full: 'Cette partie est complète. Réessayez quand une place se libère.',
   game_in_progress: 'Une partie est en cours. Réessayez quand elle sera finie.',
+  room_not_found: 'Aucune partie avec ce code. Vérifiez-le auprès du créateur de la partie.',
+  server_full: 'Trop de parties sont déjà ouvertes. Réessayez plus tard.',
 };
 
 /** Message affiché quand le serveur ne répond pas à l'adresse `serverUrl`. */
@@ -21,8 +23,8 @@ export interface ConnectionStatusElements {
   panel: HTMLElement;
   message: HTMLElement;
   retryButton: HTMLButtonElement;
-  /** « Rejoindre la salle d'attente » : actif seulement quand la connexion est ouverte. */
-  joinButton: HTMLButtonElement;
+  /** « Héberger », « Rejoindre » et leurs étapes : actifs seulement connexion ouverte. */
+  actions: HTMLFieldSetElement;
 }
 
 export interface ConnectionStatusOptions {
@@ -38,11 +40,11 @@ export interface ConnectionStatusOptions {
  * - `connection:error` avant l'ouverture : le serveur est injoignable, son adresse
  *   est affichée avec le bouton « Réessayer » ;
  * - `connection:lost` : la connexion s'est coupée, même message d'échec ;
- * - `connection:opened` : l'encart disparaît et « Rejoindre » devient actif ;
+ * - `connection:opened` : l'encart disparaît et les actions deviennent possibles ;
  * - `server:JOIN_REJECTED` : la raison du refus, sans « Réessayer » : la connexion est ouverte,
- *   « Rejoindre » suffit. Le message disparaît à l'essai suivant.
+ *   un nouvel essai suffit. Le message disparaît à l'essai suivant.
  *
- * « Rejoindre » reste désactivé tant que la connexion n'est pas ouverte. Une erreur
+ * Héberger et rejoindre restent désactivés tant que la connexion n'est pas ouverte. Une erreur
  * reçue connexion ouverte (un envoi qui échoue) ne change rien à l'affichage.
  * Les textes passent par `textContent`.
  */
@@ -81,6 +83,7 @@ export class ConnectionStatus {
         this.show(JOIN_REJECTED_MESSAGES[reason]);
         elements.retryButton.hidden = true;
       }),
+      bus.on('input:host', () => this.hide()),
       bus.on('input:join', () => this.hide()),
     ];
     elements.retryButton.addEventListener('click', this.handleRetry);
@@ -108,15 +111,15 @@ export class ConnectionStatus {
     retryButton.disabled = false;
     retryButton.hidden = false;
     panel.hidden = false;
-    this.updateJoinButton();
+    this.updateActions();
   }
 
   private hide(): void {
     this.elements.panel.hidden = true;
-    this.updateJoinButton();
+    this.updateActions();
   }
 
-  private updateJoinButton(): void {
-    this.elements.joinButton.disabled = !this.open;
+  private updateActions(): void {
+    this.elements.actions.disabled = !this.open;
   }
 }

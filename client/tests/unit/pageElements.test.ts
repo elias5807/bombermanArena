@@ -14,7 +14,25 @@ const SELECTORS = [
   '#lobby-screen',
   '#game-screen',
   '#pseudo-input',
-  '#btn-login',
+  '#room-actions',
+  '#step-menu',
+  '#step-host',
+  '#step-join',
+  '#btn-open-host',
+  '#btn-open-join',
+  '#btn-create-room',
+  '#public-rooms',
+  '#room-list',
+  '#no-room',
+  '#private-room',
+  '#code-input',
+  '#btn-join-code',
+  '#invite',
+  '#invite-visibility',
+  '#invite-code',
+  '#invite-link-row',
+  '#invite-link',
+  '#btn-copy-link',
   '#btn-start-game',
   '#btn-leave-lobby',
   '#btn-quit',
@@ -57,8 +75,6 @@ describe('findPageElements', () => {
           lobby: get('#lobby-screen'),
           game: get('#game-screen'),
         },
-        pseudoInput: get('#pseudo-input'),
-        joinButton: get('#btn-login'),
         startButton: get('#btn-start-game'),
         leaveLobbyButton: get('#btn-leave-lobby'),
         quitButton: get('#btn-quit'),
@@ -72,7 +88,29 @@ describe('findPageElements', () => {
         panel: get('#connection-status'),
         message: get('#connection-message'),
         retryButton: get('#btn-retry'),
-        joinButton: get('#btn-login'),
+        actions: get('#room-actions'),
+      },
+      rooms: {
+        actions: get('#room-actions'),
+        pseudoInput: get('#pseudo-input'),
+        steps: { menu: get('#step-menu'), host: get('#step-host'), join: get('#step-join') },
+        openHostButton: get('#btn-open-host'),
+        openJoinButton: get('#btn-open-join'),
+        createButton: get('#btn-create-room'),
+        publicRooms: get('#public-rooms'),
+        roomList: get('#room-list'),
+        noRoom: get('#no-room'),
+        privateRoom: get('#private-room'),
+        codeInput: get('#code-input'),
+        joinCodeButton: get('#btn-join-code'),
+      },
+      invite: {
+        panel: get('#invite'),
+        visibility: get('#invite-visibility'),
+        code: get('#invite-code'),
+        linkRow: get('#invite-link-row'),
+        link: get('#invite-link'),
+        copyButton: get('#btn-copy-link'),
       },
       lobby: {
         list: get('.lobby-players'),
@@ -85,10 +123,10 @@ describe('findPageElements', () => {
     });
   });
 
-  it('donne les mêmes boutons « Rejoindre » et « Lancer » aux modules qui les partagent', () => {
-    const { navigation, connection, lobby } = findPageElements(indexPage());
+  it('donne les mêmes actions et le même bouton « Lancer » aux modules qui les partagent', () => {
+    const { navigation, connection, rooms, lobby } = findPageElements(indexPage());
 
-    expect(connection.joinButton).toBe(navigation.joinButton);
+    expect(connection.actions).toBe(rooms.actions);
     expect(lobby.startButton).toBe(navigation.startButton);
   });
 
@@ -114,13 +152,13 @@ describe('requireElement', () => {
   it('refuse un élément d’un autre type que celui attendu', () => {
     const page = indexPage();
     const impostor = page.createElement('div');
-    impostor.id = 'btn-login';
-    page.querySelector('#btn-login')?.replaceWith(impostor);
+    impostor.id = 'btn-create-room';
+    page.querySelector('#btn-create-room')?.replaceWith(impostor);
 
-    expect(() => requireElement(page, '#btn-login', HTMLButtonElement)).toThrow(
-      'index.html : « #btn-login » est un HTMLDivElement, HTMLButtonElement attendu.',
+    expect(() => requireElement(page, '#btn-create-room', HTMLButtonElement)).toThrow(
+      'index.html : « #btn-create-room » est un HTMLDivElement, HTMLButtonElement attendu.',
     );
-    expect(() => findPageElements(page)).toThrow('« #btn-login »');
+    expect(() => findPageElements(page)).toThrow('« #btn-create-room »');
   });
 
   it('ne cherche que dans la racine donnée', () => {
@@ -128,6 +166,8 @@ describe('requireElement', () => {
     const lobby = requireElement(page, '#lobby-screen', HTMLElement);
 
     expect(requireElement(lobby, '#btn-start-game', HTMLButtonElement).id).toBe('btn-start-game');
-    expect(() => requireElement(lobby, '#btn-login', HTMLButtonElement)).toThrow('#btn-login');
+    expect(() => requireElement(lobby, '#btn-create-room', HTMLButtonElement)).toThrow(
+      '#btn-create-room',
+    );
   });
 });

@@ -1,6 +1,8 @@
 import type { ConnectionStatusElements } from './connectionStatus';
 import type { HelpPanelElements } from './helpPanel';
+import type { InviteElements } from './invitePanel';
 import type { LobbyElements } from './lobbyList';
+import type { RoomMenuElements } from './roomMenu';
 import type { NavigationElements } from './screenNavigator';
 
 /** Un type d'élément du DOM, tel que `HTMLButtonElement`, vérifié par `instanceof`. */
@@ -34,7 +36,9 @@ export interface PageElements {
   navigation: NavigationElements;
   help: HelpPanelElements;
   connection: ConnectionStatusElements;
+  rooms: RoomMenuElements;
   lobby: LobbyElements;
+  invite: InviteElements;
   /** Liste des joueurs du HUD. */
   hudPlayers: HTMLElement;
   /** Chrono de la partie. */
@@ -54,7 +58,7 @@ export function findPageElements(root: ParentNode): PageElements {
     requireElement(root, selector, type);
 
   // Partagés entre plusieurs modules.
-  const joinButton = find('#btn-login', HTMLButtonElement);
+  const roomActions = find('#room-actions', HTMLFieldSetElement);
   const startButton = find('#btn-start-game', HTMLButtonElement);
 
   return {
@@ -64,8 +68,6 @@ export function findPageElements(root: ParentNode): PageElements {
         lobby: find('#lobby-screen', HTMLElement),
         game: find('#game-screen', HTMLElement),
       },
-      pseudoInput: find('#pseudo-input', HTMLInputElement),
-      joinButton,
       startButton,
       leaveLobbyButton: find('#btn-leave-lobby', HTMLButtonElement),
       quitButton: find('#btn-quit', HTMLButtonElement),
@@ -82,12 +84,38 @@ export function findPageElements(root: ParentNode): PageElements {
       panel: find('#connection-status', HTMLElement),
       message: find('#connection-message', HTMLElement),
       retryButton: find('#btn-retry', HTMLButtonElement),
-      joinButton,
+      actions: roomActions,
+    },
+    rooms: {
+      actions: roomActions,
+      pseudoInput: find('#pseudo-input', HTMLInputElement),
+      steps: {
+        menu: find('#step-menu', HTMLElement),
+        host: find('#step-host', HTMLElement),
+        join: find('#step-join', HTMLElement),
+      },
+      openHostButton: find('#btn-open-host', HTMLButtonElement),
+      openJoinButton: find('#btn-open-join', HTMLButtonElement),
+      createButton: find('#btn-create-room', HTMLButtonElement),
+      publicRooms: find('#public-rooms', HTMLElement),
+      roomList: find('#room-list', HTMLUListElement),
+      noRoom: find('#no-room', HTMLElement),
+      privateRoom: find('#private-room', HTMLElement),
+      codeInput: find('#code-input', HTMLInputElement),
+      joinCodeButton: find('#btn-join-code', HTMLButtonElement),
     },
     lobby: {
       list: find('.lobby-players', HTMLUListElement),
       startButton,
       startHint: find('#start-hint', HTMLElement),
+    },
+    invite: {
+      panel: find('#invite', HTMLElement),
+      visibility: find('#invite-visibility', HTMLElement),
+      code: find('#invite-code', HTMLElement),
+      linkRow: find('#invite-link-row', HTMLElement),
+      link: find('#invite-link', HTMLInputElement),
+      copyButton: find('#btn-copy-link', HTMLButtonElement),
     },
     hudPlayers: find('.player-list', HTMLElement),
     timer: find('.timer', HTMLElement),

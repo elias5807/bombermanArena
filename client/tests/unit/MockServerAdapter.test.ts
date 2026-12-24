@@ -21,7 +21,7 @@ const scenario: Scenario = {
   ],
 };
 
-const join: ClientMessage = { type: 'JOIN_LOBBY', playerName: 'Alice' };
+const join: ClientMessage = { type: 'JOIN_LOBBY', playerName: 'Alice', code: 'ABCDE' };
 const move: ClientMessage = { type: 'MOVE', playerId: 'p1', direction: 'up' };
 
 /** Crée un serveur simulé dont les messages reçus s'accumulent dans `received`. */
@@ -340,7 +340,11 @@ describe('MockServerAdapter', () => {
         { delayMs: 200, message: joinedBob },
       ],
     };
-    const joinAs = (playerName: string): ClientMessage => ({ type: 'JOIN_LOBBY', playerName });
+    const joinAs = (playerName: string): ClientMessage => ({
+      type: 'JOIN_LOBBY',
+      playerName,
+      code: 'ABCDE',
+    });
     const joined = (playerName: string): ServerMessage => ({
       type: 'PLAYER_JOINED',
       playerId: 'p1',
