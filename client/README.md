@@ -71,6 +71,9 @@ minutes. Les fichiers produits se trouvent dans `src-tauri/target/release/` :
 | `bomberman-arena.exe`                   | L'application   |
 | `bundle/msi/*.msi`, `bundle/nsis/*.exe` | Les installeurs |
 
+La CI les construit aussi (`.github/workflows/client-package.yml`) : ouvrir le dernier passage
+« Construire l'application Windows » dans l'onglet Actions, et télécharger `bombergreviste-windows`.
+
 Points à connaître :
 
 - Le port de développement est fixé à `5173` (`vite.config.ts`, `strictPort`) :
@@ -457,5 +460,4 @@ Limites connues, décrites plus haut :
   **provisoires**, faute de message du serveur ;
 - le mock ne répond ni aux déplacements ni aux bombes du joueur local ;
 - sans WebGL, le plateau ne s'affiche pas (pas de repli Canvas 2D) ;
-- les icônes de l'application Tauri sont celles générées par défaut ;
-- le pipeline CI du client reste à mettre en place par le pôle DevOps & Qualité.
+- les icônes de l'application Tauri sont celles générées par défaut.

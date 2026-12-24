@@ -1,0 +1,53 @@
+name: Construire l'application Windows
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+  pull_request:
+    branches: [ "main", "develop" ]
+    # Compter plusieurs minutes : inutile si rien de ce que contient l'exécutable ne change.
+    paths:
+      - "client/**"
+      - "shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/client-package.yml"
+  # Réutilisable par un autre workflow, pour publier une version par exemple.
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Un nouveau push sur une PR annule le passage précédent, devenu inutile.
+concurrency:
+  group: client-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24.x
+        cache: npm
+    # Rust est déjà installé sur l'image Windows de GitHub.
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: client/src-tauri
+    - run: npm ci
+    - name: Construire l'exécutable et ses installeurs
+      working-directory: client
+      run: npm run tauri build
+    - name: Déposer l'exécutable et ses installeurs
+      uses: actions/upload-artifact@v7
+      with:
+        name: bombergreviste-windows
+        path: |
+          client/src-tauri/target/release/bomberman-arena.exe
+          client/src-tauri/target/release/bundle/msi/*.msi
+          client/src-tauri/target/release/bundle/nsis/*.exe
+        if-no-files-found: error
+        retention-days: 14
