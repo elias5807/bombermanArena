@@ -105,7 +105,7 @@ describe('règles de jeu', () => {
   });
 
   describe('cadence des déplacements', () => {
-    it('ne traite qu\'un déplacement d\'une rafale', () => {
+    it("ne traite qu'un déplacement d'une rafale", () => {
       const moves = Array.from({ length: 1000 }, (_, i) =>
         engine.movePlayer(alice, i % 2 === 0 ? 'right' : 'left'),
       );
@@ -143,7 +143,7 @@ describe('règles de jeu', () => {
       expect(engine.placeBomb(bob)).toBe(true);
     });
 
-    it('rend sa bombe au joueur après l\'explosion', () => {
+    it("rend sa bombe au joueur après l'explosion", () => {
       engine.placeBomb(alice);
       place(alice, 5, 5);
       vi.advanceTimersByTime(BOMB_FUSE_MS);
@@ -167,7 +167,7 @@ describe('règles de jeu', () => {
       expect(received('BOMB_EXPLODED')).toHaveLength(1);
     });
 
-    it('n\'explose pas dans la partie suivante', () => {
+    it("n'explose pas dans la partie suivante", () => {
       engine.placeBomb(alice);
       engine.removePlayer(bob);
       engine.addPlayer(createMockSocket(), 'Chloé');
@@ -274,9 +274,9 @@ describe('règles de jeu', () => {
       const late = createMockSocket();
 
       expect(engine.addPlayer(late, 'Chloé')).toBeNull();
-      expect((late as unknown as { messages: string[] }).messages.map((m) => JSON.parse(m))).toEqual(
-        [{ type: 'JOIN_REJECTED', reason: 'game_in_progress' }],
-      );
+      expect(
+        (late as unknown as { messages: string[] }).messages.map((m) => JSON.parse(m)),
+      ).toEqual([{ type: 'JOIN_REJECTED', reason: 'game_in_progress' }]);
       expect(engine.getPlayersCount()).toBe(2);
       expect(received('GAME_STARTED')).toHaveLength(1);
     });
@@ -313,7 +313,7 @@ describe('règles de jeu', () => {
       vi.advanceTimersByTime(BOMB_FUSE_MS);
     }
 
-    it('annonce le vainqueur et les scores, après l\'explosion', () => {
+    it("annonce le vainqueur et les scores, après l'explosion", () => {
       eliminateBob();
 
       expect(engine.phase).toBe('over');
@@ -391,9 +391,9 @@ describe('règles de jeu', () => {
 
       const fifth = createMockSocket();
       expect(engine.addPlayer(fifth, 'Eve')).toBeNull();
-      expect((fifth as unknown as { messages: string[] }).messages.map((m) => JSON.parse(m))).toEqual(
-        [{ type: 'JOIN_REJECTED', reason: 'lobby_full' }],
-      );
+      expect(
+        (fifth as unknown as { messages: string[] }).messages.map((m) => JSON.parse(m)),
+      ).toEqual([{ type: 'JOIN_REJECTED', reason: 'lobby_full' }]);
     });
 
     it('redevient un salon quand tout le monde est parti', () => {

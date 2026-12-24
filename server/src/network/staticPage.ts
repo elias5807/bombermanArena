@@ -78,7 +78,9 @@ export function servePage(directory: string): RequestListener {
         'Content-Type': contentType,
         'Content-Length': content.length,
         // Seuls les fichiers construits par Vite ont une empreinte dans leur nom.
-        'Cache-Control': HASHED_FILE.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'Cache-Control': HASHED_FILE.test(path)
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
       });
       response.end(request.method === 'HEAD' ? undefined : content);
     } catch {

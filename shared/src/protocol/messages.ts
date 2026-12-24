@@ -165,10 +165,7 @@ export interface GameOverMessage {
 
 /** Raison pour laquelle le serveur refuse un `JOIN_LOBBY` ou un `CREATE_ROOM`. */
 export type JoinRejectionReason =
-  | 'lobby_full'
-  | 'game_in_progress'
-  | 'room_not_found'
-  | 'server_full';
+  'lobby_full' | 'game_in_progress' | 'room_not_found' | 'server_full';
 
 /**
  * Réponse à un `JOIN_LOBBY` ou un `CREATE_ROOM` refusé, envoyée au seul client concerné. Il peut réessayer.
@@ -190,4 +187,3 @@ export type ServerMessage =
   | BombExplodedMessage
   | GameOverMessage
   | JoinRejectedMessage;
-
