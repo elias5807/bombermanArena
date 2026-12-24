@@ -5,10 +5,14 @@ import type {
   GameStateMessage,
   LobbyStatusMessage,
   Direction,
+  JoinRejectionReason,
 } from '@bomberman-area/shared';
 import { DEFAULT_COLUMNS, DEFAULT_ROWS, generateGrid, isWalkable } from './grid.js';
 
 export const MAX_PLAYERS = 4;
+
+/** Nombre de joueurs nécessaire pour lancer une partie. */
+export const MIN_PLAYERS_TO_START = 2;
 
 /** Délai entre la pose d'une bombe et son explosion, en millisecondes. */
 export const BOMB_FUSE_MS = 2500;
@@ -21,6 +25,12 @@ export const MAX_BOMBS_PER_PLAYER = 1;
  * répétition du client (150 ms), pour ne pas ignorer deux touches pressées coup sur coup.
  */
 export const MIN_MOVE_INTERVAL_MS = 50;
+
+/**
+ * Étape de la partie : salon d'attente, partie en cours, ou partie finie. Une partie finie
+ * laisse les joueurs ensemble : ils peuvent la relancer, et d'autres peuvent les rejoindre.
+ */
+export type GamePhase = 'lobby' | 'playing' | 'over';
 
 export interface ServerPlayer {
   playerId: string;
@@ -47,6 +57,7 @@ export class GameEngine {
   readonly rows: number;
   map: number[][];
 
+  private currentPhase: GamePhase = 'lobby';
   private readonly players = new Map<string, ServerPlayer>();
   private readonly bombs = new Map<string, ServerBomb>();
 
@@ -65,6 +76,10 @@ export class GameEngine {
     ];
   }
 
+  get phase(): GamePhase {
+    return this.currentPhase;
+  }
+
   broadcast(message: ServerMessage): void {
     const data = JSON.stringify(message);
     for (const player of this.players.values()) {
@@ -80,15 +95,32 @@ export class GameEngine {
     }
   }
 
+  /** Prévient un client que son `JOIN_LOBBY` est refusé. */
+  rejectJoin(socket: WebSocket, reason: JoinRejectionReason): void {
+    this.sendTo(socket, { type: 'JOIN_REJECTED', reason });
+  }
+
+  /**
+   * Ajoute un joueur au salon.
+   *
+   * @returns son identifiant, ou `null` s'il est refusé : une partie est en cours ou le salon
+   * est plein. Le client en est alors prévenu.
+   */
   addPlayer(socket: WebSocket, playerName: string): string | null {
+    if (this.currentPhase === 'playing') {
+      this.rejectJoin(socket, 'game_in_progress');
+      return null;
+    }
     if (this.players.size >= MAX_PLAYERS) {
-      console.warn(`Lobby plein, ${playerName} ne peut pas rejoindre.`);
+      this.rejectJoin(socket, 'lobby_full');
       return null;
     }
 
     const playerId = randomUUID();
-    const spawnIndex = this.players.size;
-    const spawn = this.spawnPoints[spawnIndex % this.spawnPoints.length] ?? { col: 1, row: 1 };
+    const others = Array.from(this.players.values());
+    const spawn = this.spawnPoints.find(
+      ({ col, row }) => !others.some((other) => other.col === col && other.row === row),
+    ) ?? { col: 1, row: 1 };
 
     const player: ServerPlayer = {
       playerId,
@@ -110,8 +142,9 @@ export class GameEngine {
     // Envoyer l'état de jeu actuel (y compris la carte synchronisée) au joueur qui vient de se connecter
     this.sendTo(socket, this.buildGameState());
 
-    // Si le lobby est plein, on lance automatiquement la partie
-    if (this.players.size >= MAX_PLAYERS) {
+    // Si le lobby est plein, on lance automatiquement la partie. Après une partie, on laisse
+    // les joueurs lire le résultat : ils la relancent eux-mêmes.
+    if (this.currentPhase === 'lobby' && this.players.size >= MAX_PLAYERS) {
       this.startGame();
     }
 
@@ -124,6 +157,13 @@ export class GameEngine {
       this.players.delete(playerId);
       this.broadcast(this.buildLobbyStatus());
       this.broadcast(this.buildGameState());
+
+      if (this.players.size === 0) {
+        this.clearBombs();
+        this.currentPhase = 'lobby';
+      } else {
+        this.checkGameOver();
+      }
     }
   }
 
@@ -164,15 +204,21 @@ export class GameEngine {
     };
   }
 
-  startGame(): void {
+  /**
+   * Lance une partie, depuis le salon ou après une partie finie.
+   *
+   * @returns `false` si une partie est déjà en cours ou s'il manque des joueurs.
+   */
+  startGame(): boolean {
+    if (this.currentPhase === 'playing' || this.players.size < MIN_PLAYERS_TO_START) {
+      return false;
+    }
+    this.currentPhase = 'playing';
+
     // Régénérer une carte fraîche pour la nouvelle partie
     this.map = generateGrid(this.columns, this.rows);
 
-    // Nettoyer les bombes existantes
-    for (const bomb of this.bombs.values()) {
-      clearTimeout(bomb.timer);
-    }
-    this.bombs.clear();
+    this.clearBombs();
 
     // Replacer chaque joueur sur son point de départ
     let i = 0;
@@ -189,11 +235,12 @@ export class GameEngine {
     const playerIds = Array.from(this.players.keys());
     this.broadcast({ type: 'GAME_STARTED', players: playerIds });
     this.broadcast(this.buildGameState());
+    return true;
   }
 
   movePlayer(playerId: string, direction: Direction): boolean {
     const player = this.players.get(playerId);
-    if (!player || !player.alive) {
+    if (this.currentPhase !== 'playing' || !player?.alive) {
       return false;
     }
 
@@ -233,7 +280,7 @@ export class GameEngine {
 
   placeBomb(playerId: string): boolean {
     const player = this.players.get(playerId);
-    if (!player || !player.alive) {
+    if (this.currentPhase !== 'playing' || !player?.alive) {
       return false;
     }
 
@@ -271,6 +318,32 @@ export class GameEngine {
     return true;
   }
 
+  private clearBombs(): void {
+    for (const bomb of this.bombs.values()) {
+      clearTimeout(bomb.timer);
+    }
+    this.bombs.clear();
+  }
+
+  /** Termine la partie en cours s'il reste au plus un joueur en vie. */
+  private checkGameOver(): void {
+    if (this.currentPhase !== 'playing') {
+      return;
+    }
+    const players = Array.from(this.players.values());
+    const survivors = players.filter((player) => player.alive);
+    if (survivors.length > 1) {
+      return;
+    }
+
+    this.currentPhase = 'over';
+    this.broadcast({
+      type: 'GAME_OVER',
+      winnerId: survivors[0]?.playerId ?? null,
+      scores: players.map(({ playerId, score }) => ({ playerId, score })),
+    });
+  }
+
   private countBombs(ownerId: string): number {
     return Array.from(this.bombs.values()).filter((bomb) => bomb.ownerId === ownerId).length;
   }
@@ -299,7 +372,9 @@ export class GameEngine {
 
     const affectedCells: { col: number; row: number }[] = [{ col: bomb.col, row: bomb.row }];
     const destroyedBricks: { col: number; row: number }[] = [];
-    const owner = this.players.get(bomb.ownerId);
+    // Une bombe posée avant la fin explose quand même, mais ne change plus le résultat.
+    const isPlaying = this.currentPhase === 'playing';
+    const owner = isPlaying ? this.players.get(bomb.ownerId) : undefined;
 
     // Portée de la bombe (2 cases)
     const range = 2;
@@ -337,7 +412,7 @@ export class GameEngine {
     // Détection des joueurs touchés
     const eliminatedPlayers: string[] = [];
     for (const player of this.players.values()) {
-      if (player.alive) {
+      if (isPlaying && player.alive) {
         const isHit = affectedCells.some((cell) => cell.col === player.col && cell.row === player.row);
         if (isHit) {
           player.alive = false;
@@ -359,5 +434,7 @@ export class GameEngine {
       destroyedBricks,
       eliminatedPlayers,
     });
+
+    this.checkGameOver();
   }
 }

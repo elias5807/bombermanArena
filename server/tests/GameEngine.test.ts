@@ -41,8 +41,9 @@ describe('GameEngine', () => {
 
   it('valide les déplacements et bloque les collisions avec les murs', () => {
     const engine = new GameEngine();
-    const socket = createMockSocket();
-    const p1 = engine.addPlayer(socket, 'Alice')!;
+    const p1 = engine.addPlayer(createMockSocket(), 'Alice')!;
+    engine.addPlayer(createMockSocket(), 'Bob');
+    engine.startGame();
 
     // Déplacement vers le haut (bloqué par le mur du haut en row 0)
     const movedUp = engine.movePlayer(p1, 'up');
@@ -57,8 +58,9 @@ describe('GameEngine', () => {
 
   it('pose une bombe et diffuse BOMB_PLACED', () => {
     const engine = new GameEngine();
-    const socket = createMockSocket();
-    const p1 = engine.addPlayer(socket, 'Alice')!;
+    const p1 = engine.addPlayer(createMockSocket(), 'Alice')!;
+    engine.addPlayer(createMockSocket(), 'Bob');
+    engine.startGame();
 
     const placed = engine.placeBomb(p1);
     expect(placed).toBe(true);
@@ -167,6 +169,8 @@ describe('règles de jeu', () => {
 
     it('n\'explose pas dans la partie suivante', () => {
       engine.placeBomb(alice);
+      engine.removePlayer(bob);
+      engine.addPlayer(createMockSocket(), 'Chloé');
       engine.startGame();
       vi.advanceTimersByTime(BOMB_FUSE_MS);
 
@@ -238,6 +242,167 @@ describe('règles de jeu', () => {
 
       expect(engine.movePlayer(alice, 'right')).toBe(false);
       expect(engine.placeBomb(alice)).toBe(false);
+    });
+  });
+
+  describe('phases de la partie', () => {
+    it('refuse de jouer dans le salon', () => {
+      const lobby = new GameEngine();
+      const player = lobby.addPlayer(createMockSocket(), 'Alice')!;
+
+      expect(lobby.phase).toBe('lobby');
+      expect(lobby.movePlayer(player, 'right')).toBe(false);
+      expect(lobby.placeBomb(player)).toBe(false);
+    });
+
+    it('refuse de lancer une partie seul', () => {
+      const lobby = new GameEngine();
+      lobby.addPlayer(createMockSocket(), 'Alice');
+
+      expect(lobby.startGame()).toBe(false);
+      expect(lobby.phase).toBe('lobby');
+    });
+
+    it('ne relance pas une partie en cours', () => {
+      engine.movePlayer(alice, 'right');
+
+      expect(engine.startGame()).toBe(false);
+      expect(engine.getPlayer(alice)?.col).toBe(2);
+    });
+
+    it('refuse un joueur en pleine partie, sans la perturber', () => {
+      const late = createMockSocket();
+
+      expect(engine.addPlayer(late, 'Chloé')).toBeNull();
+      expect((late as unknown as { messages: string[] }).messages.map((m) => JSON.parse(m))).toEqual(
+        [{ type: 'JOIN_REJECTED', reason: 'game_in_progress' }],
+      );
+      expect(engine.getPlayersCount()).toBe(2);
+      expect(received('GAME_STARTED')).toHaveLength(1);
+    });
+
+    it('lance la partie à 4 joueurs', () => {
+      const lobby = new GameEngine();
+      for (const name of ['A', 'B', 'C', 'D']) {
+        lobby.addPlayer(createMockSocket(), name);
+      }
+
+      expect(lobby.phase).toBe('playing');
+    });
+
+    it('donne au nouveau venu une case de départ libre', () => {
+      const lobby = new GameEngine();
+      const first = lobby.addPlayer(createMockSocket(), 'A')!;
+      lobby.addPlayer(createMockSocket(), 'B');
+      lobby.addPlayer(createMockSocket(), 'C');
+      lobby.removePlayer(first);
+      lobby.addPlayer(createMockSocket(), 'D');
+
+      const cells = lobby.buildGameState().players.map(({ col, row }) => `${col},${row}`);
+      expect(new Set(cells).size).toBe(3);
+    });
+  });
+
+  describe('fin de partie', () => {
+    /** Alice élimine Bob, à l'abri. */
+    function eliminateBob(): void {
+      place(alice, 5, 5);
+      engine.placeBomb(alice);
+      place(alice, 13, 11);
+      place(bob, 7, 5);
+      vi.advanceTimersByTime(BOMB_FUSE_MS);
+    }
+
+    it('annonce le vainqueur et les scores, après l\'explosion', () => {
+      eliminateBob();
+
+      expect(engine.phase).toBe('over');
+      expect(received('GAME_OVER')).toEqual([
+        {
+          type: 'GAME_OVER',
+          winnerId: alice,
+          scores: [
+            { playerId: alice, score: 200 },
+            { playerId: bob, score: 0 },
+          ],
+        },
+      ]);
+      const { messages } = socket as unknown as { messages: string[] };
+      expect(messages.slice(-2).map((m) => (JSON.parse(m) as ServerMessage).type)).toEqual([
+        'BOMB_EXPLODED',
+        'GAME_OVER',
+      ]);
+    });
+
+    it('annonce une égalité si les derniers joueurs meurent ensemble', () => {
+      place(bob, 2, 1);
+      engine.placeBomb(alice);
+      vi.advanceTimersByTime(BOMB_FUSE_MS);
+
+      expect(received('GAME_OVER')).toMatchObject([{ winnerId: null }]);
+    });
+
+    it('fait gagner le dernier joueur quand son adversaire part', () => {
+      engine.removePlayer(bob);
+
+      expect(received('GAME_OVER')).toMatchObject([{ winnerId: alice }]);
+    });
+
+    it('continue tant que deux joueurs sont en vie', () => {
+      const trio = new GameEngine();
+      const ids = ['A', 'B', 'C'].map((name) => trio.addPlayer(createMockSocket(), name)!);
+      trio.startGame();
+      trio.removePlayer(ids[0]!);
+      expect(trio.phase).toBe('playing');
+
+      trio.removePlayer(ids[1]!);
+      expect(trio.phase).toBe('over');
+    });
+
+    it('fige le résultat : le vainqueur ne joue plus et une bombe restante ne le tue pas', () => {
+      place(bob, 11, 11);
+      engine.placeBomb(bob);
+      vi.advanceTimersByTime(100);
+      place(alice, 12, 11);
+      engine.removePlayer(bob);
+      vi.advanceTimersByTime(BOMB_FUSE_MS);
+
+      expect(received('BOMB_EXPLODED')).toMatchObject([{ eliminatedPlayers: [] }]);
+      expect(engine.getPlayer(alice)?.alive).toBe(true);
+      expect(engine.movePlayer(alice, 'left')).toBe(false);
+      expect(engine.placeBomb(alice)).toBe(false);
+      expect(received('GAME_OVER')).toHaveLength(1);
+    });
+
+    it('peut être relancée, scores et joueurs remis à zéro', () => {
+      eliminateBob();
+
+      expect(engine.startGame()).toBe(true);
+      expect(engine.phase).toBe('playing');
+      expect(engine.getPlayer(alice)).toMatchObject({ alive: true, score: 0, col: 1, row: 1 });
+      expect(engine.getPlayer(bob)?.alive).toBe(true);
+    });
+
+    it('accepte de nouveaux joueurs, sans relancer toute seule à 4', () => {
+      eliminateBob();
+      expect(engine.addPlayer(createMockSocket(), 'Chloé')).not.toBeNull();
+      expect(engine.addPlayer(createMockSocket(), 'David')).not.toBeNull();
+      expect(engine.phase).toBe('over');
+
+      const fifth = createMockSocket();
+      expect(engine.addPlayer(fifth, 'Eve')).toBeNull();
+      expect((fifth as unknown as { messages: string[] }).messages.map((m) => JSON.parse(m))).toEqual(
+        [{ type: 'JOIN_REJECTED', reason: 'lobby_full' }],
+      );
+    });
+
+    it('redevient un salon quand tout le monde est parti', () => {
+      engine.placeBomb(alice);
+      engine.removePlayer(alice);
+      engine.removePlayer(bob);
+
+      expect(engine.phase).toBe('lobby');
+      expect(vi.getTimerCount()).toBe(0);
     });
   });
 });

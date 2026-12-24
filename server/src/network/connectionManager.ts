@@ -75,6 +75,11 @@ export function startConnectionManager(port: number, engine = new GameEngine()):
 
       switch (message.type) {
         case 'JOIN_LOBBY': {
+          // En pleine partie, retirer le joueur lui ferait perdre sa place sans pouvoir revenir.
+          if (playerId && engine.phase === 'playing') {
+            engine.rejectJoin(socket, 'game_in_progress');
+            break;
+          }
           // Le client ne ferme pas son socket en quittant le salon : il revient par un nouveau
           // JOIN_LOBBY. Un socket ne porte qu'un joueur, le précédent est donc remplacé.
           if (playerId) {
@@ -82,7 +87,7 @@ export function startConnectionManager(port: number, engine = new GameEngine()):
           }
           playerId = engine.addPlayer(socket, message.playerName) ?? undefined;
           console.log(
-            `${message.playerName} a rejoint le lobby (id: ${playerId ?? 'refusé, lobby plein'})`,
+            `${message.playerName} a rejoint le lobby (id: ${playerId ?? 'refusé'})`,
           );
           break;
         }
@@ -103,7 +108,10 @@ export function startConnectionManager(port: number, engine = new GameEngine()):
         }
 
         case 'START_GAME': {
-          engine.startGame();
+          // Seul un joueur du salon peut lancer la partie.
+          if (playerId) {
+            engine.startGame();
+          }
           break;
         }
       }

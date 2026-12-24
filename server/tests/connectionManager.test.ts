@@ -62,6 +62,14 @@ describe('startConnectionManager', () => {
     return { client, playerId: joined.playerId };
   }
 
+  /** Lance la partie, avec un second joueur si besoin. */
+  async function startGame(): Promise<void> {
+    if (engine.getPlayersCount() < 2) {
+      await join('Zoé');
+    }
+    engine.startGame();
+  }
+
   describe('messages invalides', () => {
     it.each(['null', '42', '"texte"', 'true', '[]', '{', ''])(
       'ignore %j sans interrompre le traitement du client',
@@ -135,6 +143,7 @@ describe('startConnectionManager', () => {
 
     it('ferme le client fautif sans interrompre les autres', async () => {
       const { client, playerId } = await join('Alice');
+      await startGame();
 
       // Trame texte non masquée : interdite pour un client par la RFC 6455.
       await sendRawFrame(Buffer.from([0x81, 0x01, 0x41]));
@@ -157,6 +166,7 @@ describe('startConnectionManager', () => {
   describe('identité du joueur', () => {
     it('déplace le joueur rattaché au socket', async () => {
       const { client, playerId } = await join('Alice');
+      await startGame();
 
       client.send(JSON.stringify({ type: 'MOVE', playerId, direction: 'right' }));
       await flush(client);
@@ -166,6 +176,7 @@ describe('startConnectionManager', () => {
 
     it("refuse le MOVE d'un socket qui n'a pas rejoint le lobby", async () => {
       const { playerId } = await join('Alice');
+      await startGame();
       const intruder = await connect();
 
       intruder.send(JSON.stringify({ type: 'MOVE', playerId, direction: 'right' }));
@@ -188,6 +199,7 @@ describe('startConnectionManager', () => {
     it("n'agit jamais sur un autre joueur, même avec son identifiant", async () => {
       const alice = await join('Alice');
       const bob = await join('Bob');
+      await startGame();
       const bobCol = engine.getPlayer(bob.playerId)?.col;
 
       alice.client.send(
@@ -197,6 +209,58 @@ describe('startConnectionManager', () => {
 
       expect(engine.getPlayer(bob.playerId)?.col).toBe(bobCol);
       expect(engine.getPlayer(alice.playerId)?.col).toBe(1);
+    });
+  });
+
+  describe('lancement de la partie', () => {
+    it("ignore le START_GAME d'un client hors du salon", async () => {
+      await join('Alice');
+      await join('Bob');
+      const intruder = await connect();
+
+      intruder.send(JSON.stringify({ type: 'START_GAME' }));
+      await flush(intruder);
+
+      expect(engine.phase).toBe('lobby');
+    });
+
+    it("lance la partie à la demande d'un joueur du salon", async () => {
+      await join('Alice');
+      const { client } = await join('Bob');
+
+      client.send(JSON.stringify({ type: 'START_GAME' }));
+      await flush(client);
+
+      expect(engine.phase).toBe('playing');
+    });
+
+    it('annonce la victoire quand la connexion adverse se ferme', async () => {
+      const alice = await join('Alice');
+      const bob = await join('Bob');
+      const received: { type: string; winnerId?: string }[] = [];
+      alice.client.on('message', (data) => received.push(JSON.parse(data.toString())));
+      await startGame();
+
+      bob.client.close();
+
+      await vi.waitFor(() =>
+        expect(received.find(({ type }) => type === 'GAME_OVER')?.winnerId).toBe(alice.playerId),
+      );
+    });
+
+    it('garde en jeu un joueur qui redemande à rejoindre en pleine partie', async () => {
+      const { client, playerId } = await join('Alice');
+      await startGame();
+      await flush(client);
+      const received: unknown[] = [];
+      client.on('message', (data) => received.push(JSON.parse(data.toString())));
+
+      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2' }));
+      await flush(client);
+
+      expect(received).toEqual([{ type: 'JOIN_REJECTED', reason: 'game_in_progress' }]);
+      expect(engine.getPlayer(playerId)?.playerName).toBe('Alice');
+      expect(engine.phase).toBe('playing');
     });
   });
 
@@ -230,6 +294,7 @@ describe('startConnectionManager', () => {
       client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2' }));
       await flush(client);
       const newId = engine.buildLobbyStatus().players[0]?.playerId as string;
+      await startGame();
       client.send(JSON.stringify({ type: 'MOVE', playerId: newId, direction: 'right' }));
       await flush(client);
 
