@@ -1,9 +1,23 @@
 services:
   server:
     build:
-      # Le Dockerfile copie aussi le lockfile et shared/, situés à la racine.
+      # L'image contient aussi la page du client et shared/, situés à la racine.
       context: .
       dockerfile: server/Dockerfile
     ports:
-      - "3000:3000"
+      - "${PORT_HTTP:-3000}:3000"
+    environment:
+      # Adresse du PC pour les liens d'invitation, par exemple http://192.168.1.20:3000.
+      # Le conteneur ne peut pas la deviner : vide, seul le code de la partie est affiché.
+      PUBLIC_URL: ${PUBLIC_URL:-}
     restart: unless-stopped
+    # Le serveur n'écrit rien et n'a besoin d'aucun privilège.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Journaux limités, pour ne jamais remplir le disque.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
