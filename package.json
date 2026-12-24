@@ -2,13 +2,13 @@
   "name": "bomberman-area",
   "private": true,
   "workspaces": [
+    "shared",
     "server",
-    "client",
-    "shared"
+    "client"
   ],
   "scripts": {
     "build": "npm run build --workspaces",
-    "typecheck": "npm run typecheck --workspaces"
+    "typecheck": "npm run build --workspace=@bomberman-area/shared && npm run typecheck --workspaces"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
