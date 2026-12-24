@@ -75,9 +75,12 @@ Points à connaître :
 
 - Le port de développement est fixé à `5173` (`vite.config.ts`, `strictPort`) :
   Tauri charge cette URL exacte, un autre port donnerait une fenêtre blanche.
-- La politique de sécurité (`csp`) est désactivée pour l'instant. Si elle est
-  activée plus tard, elle devra autoriser la connexion au serveur
-  (`connect-src ws://...`), sinon le WebSocket sera bloqué.
+- La politique de sécurité (`security.csp` dans `src-tauri/tauri.conf.json`) est stricte :
+  scripts, styles, images et polices viennent du client lui-même, et seules les connexions
+  WebSocket (`ws:`, `wss:`) sortent, vers n'importe quel serveur. Une ressource d'un autre site
+  (police, image, script) y est bloquée : la servir depuis le client.
+- Les polices (Black Ops One, Roboto) sont des dépendances du client (`@fontsource/*`),
+  importées par `src/style.css` : rien n'est téléchargé au lancement.
 - Les icônes (`src-tauri/icons/`) sont celles générées par défaut : à remplacer.
 - Le Cargo.lock est versionné (`src-tauri/Cargo.lock`) : c'est une application,
   pas une bibliothèque, et la CI doit compiler les mêmes versions que nous.
@@ -90,9 +93,10 @@ Au lancement, le client affiche l'écran de connexion puis la salle d'attente, e
 
 | Fichier                  | Rôle                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `GameView.ts`            | Plateau : démarre le moteur à la première partie, puis une `GameScene` neuve à chaque `GAME_STARTED`        |
 | `PixiRenderer.ts`        | Moteur : possède l'application PixiJS, affiche une scène à la fois et la prévient des changements de taille |
 | `scenes/Scene.ts`        | Interface d'un écran (`view`, `resize`, `destroy`) : le moteur ne connaît que celle-ci                      |
-| `scenes/GameScene.ts`    | Scène de la partie : dessine la grille                                                                      |
+| `scenes/GameScene.ts`    | Scène de la partie : dessine murs, briques, bombes, explosions et joueurs d'après les messages du serveur   |
 | `sprites/loadSprites.ts` | Charge les images de `public/assets/sprites/` et rend les textures que la scène dessine                     |
 | `GridLayout.ts`          | Géométrie de la grille, cases et pixels. Sans PixiJS, donc testable sans navigateur                         |
 
@@ -105,22 +109,28 @@ Points à connaître :
 
 - La grille tient dans la fenêtre avec une marge, en cases de taille entière, centrée, et
   elle est redessinée à chaque redimensionnement. `GridLayout` donne la position d'une case
-  (`cellOrigin`) et la case sous un point (`cellAt`) : les sprites s'en serviront pour se placer.
-- Repère : une case est repérée par sa colonne et sa ligne à partir de 0, en haut à gauche ;
-  les colonnes vont vers la droite, les lignes vers le bas. Les dimensions de la grille
-  viennent du serveur (`grid` dans `GAME_STATE`) ; à défaut, `main.ts` prend 15 × 13
-  (`DEMO_GRID`). Ce repère est **provisoire**, à valider avec le Backend.
-- Le moteur ne connaît ni le réseau ni l'état du jeu (règle ESLint de `render/`) : les scènes
-  dessinent ce qu'on leur donne. La lecture de l'état viendra avec `GameState`.
-- `GridLayout` et `GameScene` se testent sans navigateur : les objets PixiJS fonctionnent sans
-  WebGL tant qu'on ne les affiche pas. Les images, elles, ne se chargent que dans un navigateur :
-  `GameScene` reçoit donc ses textures de `loadSprites`, et les tests lui en donnent des vides.
-  `PixiRenderer` se teste avec une fausse application PixiJS. Le rendu lui-même (couleurs,
-  netteté) se contrôle à l'œil avec `npm run dev`.
-- Sans WebGL, PixiJS ne démarre pas et `main.ts` affiche un message d'erreur. PixiJS propose un
-  moteur de repli Canvas 2D (`preference: ['webgl', 'canvas']`), non activé pour l'instant.
-- Si la politique de sécurité (`csp`) de Tauri est activée plus tard, PixiJS exigera
-  `'unsafe-eval'` ou l'import de `pixi.js/unsafe-eval`, en plus de l'autorisation du WebSocket.
+  (`cellOrigin`), où `GameScene` place ses sprites, et la case sous un point (`cellAt`).
+- Repère : une case est repérée par sa colonne (`col`) et sa ligne (`row`) à partir de 0, en
+  haut à gauche ; les colonnes vont vers la droite, les lignes vers le bas, et la carte
+  (`map`) est lue `map[row][col]`. C'est le repère du protocole partagé et du serveur. Les
+  dimensions de la grille viennent du serveur (`grid` dans `GAME_STATE`) ; à défaut, `GameView`
+  prend 15 × 13 (`DEFAULT_GRID`), les dimensions par défaut du serveur.
+- Le rendu ne connaît pas le réseau (règle ESLint de `render/`) et ne lit pas `GameState` :
+  `GameScene` dessine ce que disent les messages du serveur, reçus par le bus, sans rien
+  décider.
+- `GridLayout`, `GameScene` et `GameView` se testent sans navigateur : les objets PixiJS
+  fonctionnent sans WebGL tant qu'on ne les affiche pas. Les images, elles, ne se chargent que
+  dans un navigateur : `GameScene` reçoit donc ses textures de `loadSprites`, et les tests lui
+  en donnent des vides. `PixiRenderer` se teste avec une fausse application PixiJS, `GameView`
+  avec un faux moteur. Le rendu lui-même (couleurs, netteté) se contrôle à l'œil avec
+  `npm run dev:mock`.
+- Sans WebGL, PixiJS ne démarre pas : `GameView` écrit l'erreur dans la console (« Impossible
+  d'initialiser le rendu ») et réessaie à la partie suivante ; rien n'est affiché à l'écran.
+  PixiJS propose un moteur de repli Canvas 2D (`preference: ['webgl', 'canvas']`), non activé
+  pour l'instant.
+- La politique de sécurité de Tauri interdit `eval` : `PixiRenderer.ts` importe donc
+  `pixi.js/unsafe-eval`, qui remplace le code que PixiJS génère (shaders, uniformes), et la CSP
+  n'a pas besoin de `'unsafe-eval'`. Cet import doit rester avant tout démarrage de PixiJS.
 
 ## Architecture
 
@@ -128,15 +138,18 @@ Le client est découpé en couches qui communiquent **uniquement** par le bus
 d'événements. Règle d'or : une couche publie sur le bus et s'abonne à ce qui
 l'intéresse, sans jamais appeler une autre couche directement.
 
-| Dossier        | Responsabilité                                                                     |
-| -------------- | ---------------------------------------------------------------------------------- |
-| `src/core/`    | `EventBus` — publish/subscribe, aucune logique métier ; catalogue `AppEvents`      |
-| `src/network/` | Connexion WebSocket réelle ou simulée, derrière `IGameConnection`                  |
-| `src/state/`   | État local du jeu, alimenté par les événements serveur                             |
-| `src/input/`   | `KeyboardInput` : flèches et espace traduits en `input:move`, `input:bomb`         |
-| `src/render/`  | Rendu PixiJS (`GameView`, `GameScene`) : lit l'état, dessine, ne le modifie jamais |
-| `src/ui/`      | Écrans branchés sur le bus (salon, HUD, chrono, fin de partie), navigation, aide   |
-| `src/mocks/`   | Scénarios de parties rejoués hors ligne                                            |
+| Dossier        | Responsabilité                                                                   |
+| -------------- | -------------------------------------------------------------------------------- |
+| `src/core/`    | `EventBus` — publish/subscribe, aucune logique métier ; catalogue `AppEvents`    |
+| `src/network/` | Connexion WebSocket réelle ou simulée, derrière `IGameConnection`                |
+| `src/state/`   | État local du jeu, alimenté par les événements serveur                           |
+| `src/input/`   | `KeyboardInput` : flèches et espace traduits en `input:move`, `input:bomb`       |
+| `src/render/`  | Rendu PixiJS (`GameView`, `GameScene`) : dessine l'état reçu, ne décide rien     |
+| `src/ui/`      | Écrans branchés sur le bus (salon, HUD, chrono, fin de partie), navigation, aide |
+| `src/mocks/`   | Scénarios de parties rejoués hors ligne                                          |
+
+Seule lecture directe : les modules de `ui/` qui affichent les joueurs (salon, HUD, fin de
+partie) consultent aussi `GameState` (`app.state`), sans jamais le modifier.
 
 `src/App.ts` relie la connexion au bus, `src/mountClient.ts` y branche les autres couches sur la
 page et `src/main.ts` l'appelle (voir « Assemblage » plus bas).
@@ -146,10 +159,10 @@ validation des déplacements et calcul des explosions appartiennent au serveur.
 Le client affiche ce que le serveur confirme.
 
 Ce découplage est vérifié automatiquement par la règle `no-restricted-imports`
-configurée par dossier dans `.eslintrc.json` : `npm run lint` échoue si un
-fichier de `render/` ou de `ui/` importe `network/`, ou si `network/` importe PixiJS. Les
-règles de style et de qualité proprement dites relèvent du pôle DevOps &
-Qualité, qui complètera ce fichier.
+configurée par dossier dans `.eslintrc.json` : `npm run lint` échoue si un fichier de
+`render/` ou de `ui/` importe `network/`, si `network/` importe PixiJS, `render/` ou `ui/`, ou
+si `input/` ou `state/` importe PixiJS, `network/` ou `render/`. Les règles de style et de
+qualité proprement dites relèvent du pôle DevOps & Qualité, qui complètera ce fichier.
 
 ## Bus d'événements
 
@@ -202,9 +215,9 @@ annonce, `input:` ce que le joueur demande, `session:` ce que le client sait de 
 | ------------------------- | ------------------------ | ------------------------------------------------- | -------------------------------------------------------- |
 | `connection:opened`       | —                        | `App`, une fois la connexion ouverte              | `ui/` (`ConnectionStatus` : « Rejoindre » actif)         |
 | `connection:closed`       | —                        | `App.stop()`, si la connexion était ouverte       | `state/`, `GameView`, `ui/` (`ConnectionStatus`)         |
-| `connection:lost`         | —                        | `App`, coupure venue du serveur                   | `GameView`, `state/`, `ui/` (écran de connexion)         |
+| `connection:lost`         | —                        | `App`, coupure venue du serveur                   | `GameView`, `state/`, `ui/` (retour à la connexion)      |
 | `connection:error`        | `{ error }`              | `App` (ouverture impossible), pont (envoi échoué) | `ui/` (`ConnectionStatus` : serveur injoignable)         |
-| `server:PLAYER_JOINED`    | `PlayerJoinedMessage`    | pont connexion ↔ bus, à la réception du message   | pont (détection playerId)                                |
+| `server:PLAYER_JOINED`    | `PlayerJoinedMessage`    | pont connexion ↔ bus, à la réception du message   | personne (le pont lit le message, pour `session:joined`) |
 | `server:LOBBY_STATUS`     | `LobbyStatusMessage`     | pont connexion ↔ bus, à la réception du message   | `ui/` (`LobbyView` : salon, bouton « Lancer »)           |
 | `server:GAME_STARTED`     | `GameStartedMessage`     | pont connexion ↔ bus, à la réception du message   | `GameView`, `state/`, `ui/` (écran, HUD, chrono, encart) |
 | `server:GAME_STATE`       | `GameStateMessage`       | pont connexion ↔ bus, à la réception du message   | `GameScene`, `GameView`, `state/`, `ui/` (`Hud`)         |
@@ -236,8 +249,6 @@ Points à connaître :
   quand il reste au plus un joueur en vie après `GAME_STARTED` (éliminations et départs) ;
   `outcome` vaut `victory`, `defeat` ou `draw`. Un futur message `GAME_OVER` pourra le remplacer
   sans changer les abonnés.
-- Ce catalogue est une première version, à faire évoluer avec les couches `input/` et `ui/`
-  quand elles arriveront.
 
 ## Types partagés avec le serveur
 
@@ -338,12 +349,12 @@ Points à connaître :
 
 ## Assemblage (`App.ts`)
 
-`src/App.ts` est le seul endroit qui crée le bus et qui choisit la connexion. Il les relie
-dans les deux sens, puis ouvre la connexion ; `src/mountClient.ts` y branche l'interface (voir
-« Interface » plus bas).
+`src/App.ts` est le seul endroit qui crée le bus et qui choisit la connexion
+(`createConnection`). `App` relie le bus à la connexion qu'il reçoit, dans les deux sens, puis
+ouvre la connexion ; `src/mountClient.ts` y branche l'interface (voir « Interface » plus bas).
 
 ```ts
-const app = new App(); // connexion choisie par la configuration
+const app = new App(await createConnection()); // connexion choisie par la configuration
 app.bus.on('server:LOBBY_STATUS', ({ players }) => console.log(players)); // avant start()
 await app.start();
 // ...
@@ -356,16 +367,16 @@ app.stop();
 | `app.state`                | `GameState` : joueur local, joueurs de la partie, fin de partie              |
 | `app.start()`              | Pose le pont connexion ↔ bus, ouvre la connexion, publie `connection:opened` |
 | `app.stop()`               | Défait le pont, ferme la connexion, publie `connection:closed`               |
-| `createConnection(mode)`   | Le point de choix entre serveur simulé et serveur réel                       |
+| `createConnection(mode?)`  | Asynchrone : choisit le serveur simulé ou réel, `CONNECTION_MODE` par défaut |
 | `network/connectionBridge` | Le pont : message reçu → `server:<TYPE>` ; `input:*` → message               |
 
 La connexion se règle avec la variable `VITE_CONNECTION_MODE`, lue dans `src/config.ts` au
 lancement de Vite (`npm run dev`, `npm run build`) :
 
-| Valeur   | Connexion                                                                     | Utilisée par                          |
-| -------- | ----------------------------------------------------------------------------- | ------------------------------------- |
-| `server` | Par défaut : `WebSocketClient`, vers le serveur réel à l'adresse `SERVER_URL` | `npm run dev`, `npm run build`, Tauri |
-| `mock`   | `MockServerAdapter`, qui rejoue le scénario `game-session` (hors ligne)       | `npm run dev:mock` (`.env.mock`)      |
+| Valeur   | Connexion                                                                     | Utilisée par                                               |
+| -------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `server` | Par défaut : `WebSocketClient`, vers le serveur réel à l'adresse `SERVER_URL` | `npm run dev`, `npm run build`, Tauri                      |
+| `mock`   | `MockServerAdapter`, qui rejoue le scénario `game-session` (hors ligne)       | `npm run dev:mock`, `vite build --mode mock` (`.env.mock`) |
 
 Pour changer de mode sans modifier le dépôt : une variable du shell, ou un fichier
 `client/.env.local` (ignoré par Git). Un fichier propre à un mode (`.env.mock`) passe avant
@@ -388,14 +399,20 @@ Points à connaître :
   L'application revient à l'arrêt, et `start()` ouvre une connexion neuve. Le mock ne se coupe
   jamais de lui-même.
 - Le mode par défaut est `server`, y compris dans l'exécutable produit par `npm run tauri build`.
+- Le serveur simulé et ses scénarios ne sont chargés (`import()`) qu'en mode mock
+  (`VITE_CONNECTION_MODE=mock`) : `npm run build` et l'exécutable ne les contiennent pas,
+  `vite build --mode mock` les garde. `createConnection('mock')` dans un build qui ne les
+  contient pas rejette sa promesse, avec un message qui renvoie à `npm run dev:mock`.
+  `tests/integration/build.test.ts` construit le client dans les deux modes et le vérifie.
 - Pour tester une couche, lui donner un `EventBus<AppEvents>` neuf ; pour tester l'assemblage,
   passer sa propre connexion : `new App(new MockServerAdapter(lobbyScenario))`. Voir
   `tests/integration/app-wiring.test.ts`.
 
 ### Interface (`mountClient.ts`)
 
-`src/main.ts` se contente d'appeler `mountClient(document, new App())`, qui branche sur le bus les
-modules qui tiennent la page à jour, puis appelle `app.start()` :
+`src/main.ts` se contente d'appeler `createConnection()`, puis
+`mountClient(document, new App(connection))`, qui branche sur le bus les modules qui tiennent la
+page à jour, puis appelle `app.start()` :
 
 | Module                  | Rôle                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------- |
@@ -426,16 +443,19 @@ Points à connaître :
 
 ## État d'avancement
 
-En place : l'outillage, l'`EventBus` et son catalogue d'événements, la connexion simulée
-(`MockServerAdapter`), le rendu PixiJS, les écrans (connexion, salle d'attente, partie) et
-`App.ts`, qui relie la connexion au bus.
+En place : l'outillage, l'`EventBus` et son catalogue d'événements, les deux connexions
+(`WebSocketClient` vers le serveur réel, `MockServerAdapter` hors ligne) reliées au bus par
+`App.ts`, l'état de la partie (`GameState`), le clavier (`KeyboardInput`), les écrans branchés
+sur le bus (connexion, salon, partie avec HUD et chrono, fin de partie, aide) et le rendu PixiJS
+de l'état envoyé par le serveur (`GameView`, `GameScene`). `mountClient.ts` assemble le tout ;
+l'exécutable Tauri a une politique de sécurité stricte et ne contient pas le serveur simulé.
 
-Pas encore relié : les écrans de `main.ts` et `GameScene` n'utilisent ni le bus ni la
-connexion. La partie affichée est simulée dans `GameScene`, de façon provisoire ; les
-événements du mock circulent sur le bus sans que personne ne les écoute. Les dossiers
-`state/` contient `GameState` (joueur local, joueurs, fin de partie) ; `input/` contient
-`KeyboardInput` (clavier de la partie).
+Limites connues, décrites plus haut :
 
-Arrivent dans des PR dédiées : les
-écrans branchés sur le bus (`ui/`), la connexion WebSocket réelle (`WebSocketClient`), puis
-`GameScene` réduite au dessin de l'état reçu.
+- l'identifiant du joueur local est déduit du premier `PLAYER_JOINED` (voir « Assemblage ») et
+  la fin de partie est déduite par le client (voir le catalogue des événements) : tous deux
+  **provisoires**, faute de message du serveur ;
+- le mock ne répond ni aux déplacements ni aux bombes du joueur local ;
+- sans WebGL, le plateau ne s'affiche pas (pas de repli Canvas 2D) ;
+- les icônes de l'application Tauri sont celles générées par défaut ;
+- le pipeline CI du client reste à mettre en place par le pôle DevOps & Qualité.
