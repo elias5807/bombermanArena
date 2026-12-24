@@ -19,6 +19,9 @@ const MIN_PLAYERS = 2; // sujet du projet : de 2 à 4 joueurs
 const MAX_PLAYERS = 4;
 const BOMB_DELAY_MS = 2500;
 const BOMB_RANGE = 2;
+/** Points gagnés par brique détruite, et par adversaire éliminé. */
+const BRICK_SCORE = 50;
+const ELIMINATION_SCORE = 200;
 const FLOOR = 0;
 const WALL = 1;
 const BRICK = 2;
@@ -170,7 +173,11 @@ function expectServerRules(received: readonly Received[]): void {
   let stateExpected: 'arrivée du joueur local' | 'départ' | 'lancement' | undefined;
   let map: number[][] | undefined;
   const players = new Map<string, Cell & { alive: boolean }>();
-  const bombs = new Map<string, Cell & { placedAt: number; range: number }>();
+  const bombs = new Map<string, Cell & { placedAt: number; range: number; owner: string }>();
+  /** Scores recalculés avec les règles du serveur. */
+  const scores = new Map<string, number>();
+  const expectedScores = () =>
+    lobby.map(({ playerId }) => ({ playerId, score: scores.get(playerId) ?? 0 }));
   /** Portée des joueurs qui ont ramassé un bonus `range`. */
   const ranges = new Map<string, number>();
   const bonuses = new Map<string, BonusState>();
@@ -319,6 +326,7 @@ function expectServerRules(received: readonly Received[]): void {
           row: message.row,
           placedAt: at,
           range: ranges.get(message.playerId) ?? BOMB_RANGE,
+          owner: message.playerId,
         });
         break;
       }
@@ -346,6 +354,11 @@ function expectServerRules(received: readonly Received[]): void {
         expect([...(message.eliminatedPlayers ?? [])].sort(), 'joueurs éliminés').toEqual(
           hit.sort(),
         );
+        const { owner } = bomb!;
+        const points =
+          bricks.length * BRICK_SCORE + hit.filter((id) => id !== owner).length * ELIMINATION_SCORE;
+        scores.set(owner, (scores.get(owner) ?? 0) + points);
+        expect(message.scores, 'scores après l’explosion').toEqual(expectedScores());
 
         for (const { col, row } of bricks) {
           map![row][col] = FLOOR;
@@ -362,9 +375,7 @@ function expectServerRules(received: readonly Received[]): void {
         expect(started, 'une fin avant le début de la partie').toBeDefined();
         expect(survivors.length, 'la partie finit trop tôt').toBeLessThanOrEqual(1);
         expect(message.winnerId, 'le gagnant est le survivant').toBe(survivors[0] ?? null);
-        expect(message.scores.map(({ playerId }) => playerId)).toEqual(
-          lobby.map(({ playerId }) => playerId),
-        );
+        expect(message.scores, 'scores finaux').toEqual(expectedScores());
         break;
       }
 

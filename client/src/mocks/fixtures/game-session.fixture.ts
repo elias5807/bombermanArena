@@ -1,4 +1,4 @@
-import type { BonusKind, Direction } from '@shared/protocol/messages';
+import type { BonusKind, Direction, PlayerScore } from '@shared/protocol/messages';
 import type { JoinScenario, ScenarioStep } from '../../network/MockServerAdapter';
 import { gameStateMessage } from '../mockArena';
 import { MOCK_PLAYERS, arrivalSteps, type LobbyPlayer } from '../lobbySteps';
@@ -33,7 +33,8 @@ function explosion(
   { col, row }: Cell,
   affectedCells: Cell[],
   destroyedBricks: Cell[],
-  eliminatedPlayers: string[] = [],
+  eliminatedPlayers: string[],
+  scores: PlayerScore[],
 ): ScenarioStep {
   return {
     delayMs,
@@ -45,8 +46,19 @@ function explosion(
       affectedCells,
       destroyedBricks,
       eliminatedPlayers,
+      scores,
     },
   };
+}
+
+/** Scores des quatre joueurs. Bob et David gagnent 50 points par brique détruite. */
+function scores(bobScore: number, davidScore: number): PlayerScore[] {
+  return [
+    { playerId: 'p1', score: 0 },
+    { playerId: bob.playerId, score: bobScore },
+    { playerId: chloe.playerId, score: 0 },
+    { playerId: david.playerId, score: davidScore },
+  ];
 }
 
 /** Bonus laissé par une brique que l'explosion précédente a détruite. */
@@ -119,6 +131,7 @@ export const gameSessionScenario: JoinScenario = {
           { col: 13, row: 9 },
         ],
         [david.playerId],
+        scores(0, 100),
       ),
       // Bob sort de la ligne de sa bombe juste avant qu'elle explose.
       move(bob, 12, 1, 'left', TICK_MS / 2),
@@ -139,6 +152,8 @@ export const gameSessionScenario: JoinScenario = {
           { col: 11, row: 3 },
           { col: 13, row: 5 },
         ],
+        [],
+        scores(100, 100),
       ),
       bonus('u1', 'bomb', 11, 3),
       bonus('u2', 'range', 13, 5),
@@ -177,6 +192,7 @@ export const gameSessionScenario: JoinScenario = {
           { col: 11, row: 2 },
         ],
         [bob.playerId],
+        scores(250, 100),
       ),
       explosion(
         TICK_MS,
@@ -190,19 +206,14 @@ export const gameSessionScenario: JoinScenario = {
         ],
         [],
         [chloe.playerId],
+        scores(250, 100),
       ),
       {
         delayMs: 0,
         message: {
           type: 'GAME_OVER',
           winnerId: 'p1',
-          // 50 points par brique détruite.
-          scores: [
-            { playerId: 'p1', score: 0 },
-            { playerId: bob.playerId, score: 250 },
-            { playerId: chloe.playerId, score: 0 },
-            { playerId: david.playerId, score: 100 },
-          ],
+          scores: scores(250, 100),
         },
       },
     ];

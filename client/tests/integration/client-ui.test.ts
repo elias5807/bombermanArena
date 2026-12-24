@@ -335,7 +335,7 @@ describe('client monté sur index.html', () => {
     expect(renderer.current).not.toBe(finishedGame);
     expect(sceneContent(renderer.current)).toEqual({ players: 2, effects: 0 });
     expect(texts('.game-over:not(.hidden)')).toEqual([]);
-    expect(texts('.player-status')).toEqual(['En jeu', 'En jeu']);
+    expect(texts('.player-status')).toEqual(['En jeu · 0 pts', 'En jeu · 0 pts']);
   });
 
   it('après une relance, le HUD et le plateau donnent la même couleur à chaque joueur', async () => {

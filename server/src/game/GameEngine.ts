@@ -5,6 +5,7 @@ import type {
   LobbyStatusMessage,
   Direction,
   JoinRejectionReason,
+  PlayerScore,
 } from '@bomberman-area/shared';
 import { BonusField } from './BonusField.js';
 import {
@@ -392,8 +393,12 @@ export class GameEngine {
     this.broadcast({
       type: 'GAME_OVER',
       winnerId: survivors[0]?.playerId ?? null,
-      scores: players.map(({ playerId, score }) => ({ playerId, score })),
+      scores: this.scores(),
     });
+  }
+
+  private scores(): PlayerScore[] {
+    return Array.from(this.players.values()).map(({ playerId, score }) => ({ playerId, score }));
   }
 
   private countBombs(ownerId: string): number {
@@ -513,6 +518,7 @@ export class GameEngine {
       affectedCells,
       destroyedBricks,
       eliminatedPlayers,
+      scores: this.scores(),
     });
     return { affectedCells, destroyedBricks };
   }

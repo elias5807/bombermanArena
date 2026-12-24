@@ -160,7 +160,7 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 | `GAME_STATE` | `{ players, grid, map, bonuses }` | Synchronisation de la carte (murs, briques, bonus) et des joueurs |
 | `POSITION_UPDATED` | `{ playerId, col, row, direction }` | Position autoritaire validée, diffusée à tous |
 | `BOMB_PLACED` | `{ bombId, playerId, col, row }` | Diffuse la pose d'une bombe sur la grille |
-| `BOMB_EXPLODED` | `{ bombId, affectedCells, destroyedBricks, eliminatedPlayers }` | Résultat de l'explosion, briques détruites et éliminations |
+| `BOMB_EXPLODED` | `{ bombId, affectedCells, destroyedBricks, eliminatedPlayers, scores }` | Résultat de l'explosion, briques détruites et éliminations |
 | `BONUS_SPAWNED` | `{ bonusId, kind: 'bomb'\|'range', col, row }` | Une brique détruite a laissé un bonus |
 | `BONUS_COLLECTED` | `{ bonusId, playerId }` | Un joueur a ramassé un bonus : une bombe de plus, ou une case de portée de plus |
 | `GAME_OVER` | `{ winnerId, scores }` | Fin de partie décidée par le serveur ; `winnerId` vaut `null` en cas d'égalité |

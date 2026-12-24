@@ -12,6 +12,7 @@ export interface PlayerInfo {
   /** Nom du joueur, inconnu tant qu'aucun `GAME_STATE` ne l'a donné. */
   readonly name?: string;
   readonly alive: boolean;
+  readonly score: number;
 }
 
 /**
@@ -42,7 +43,7 @@ export class GameState {
     });
     bus.on('server:GAME_STARTED', (message) => this.start(message));
     bus.on('server:GAME_STATE', (message) => this.synchronize(message));
-    bus.on('server:BOMB_EXPLODED', (message) => this.eliminate(message));
+    bus.on('server:BOMB_EXPLODED', (message) => this.applyExplosion(message));
     bus.on('server:GAME_OVER', (message) => this.finish(message));
     bus.on('connection:closed', () => this.reset());
     bus.on('connection:lost', () => this.reset());
@@ -66,7 +67,7 @@ export class GameState {
   private start({ players }: GameStartedMessage): void {
     this.roster.clear();
     for (const playerId of players) {
-      this.roster.set(playerId, { playerId, alive: true });
+      this.roster.set(playerId, { playerId, alive: true, score: 0 });
     }
     this.playing = true;
   }
@@ -82,12 +83,23 @@ export class GameState {
     // L'état du serveur fait foi : qui n'y figure plus a quitté la partie.
     const known = new Map(this.roster);
     this.roster.clear();
-    for (const { playerId, name, alive } of players) {
-      this.roster.set(playerId, { playerId, name: name ?? known.get(playerId)?.name, alive });
+    for (const { playerId, name, alive, score = 0 } of players) {
+      this.roster.set(playerId, {
+        playerId,
+        name: name ?? known.get(playerId)?.name,
+        alive,
+        score,
+      });
     }
   }
 
-  private eliminate({ eliminatedPlayers = [] }: BombExplodedMessage): void {
+  private applyExplosion({ eliminatedPlayers = [], scores = [] }: BombExplodedMessage): void {
+    for (const { playerId, score } of scores) {
+      const player = this.roster.get(playerId);
+      if (player) {
+        this.roster.set(playerId, { ...player, score });
+      }
+    }
     for (const playerId of eliminatedPlayers) {
       const player = this.roster.get(playerId);
       if (player) {
