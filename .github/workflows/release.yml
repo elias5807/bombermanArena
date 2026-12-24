@@ -1,0 +1,77 @@
+name: Publier une version
+
+# Un tag vX.Y.Z publie l'application Windows et l'image du serveur.
+# Sur une PR qui modifie ce fichier, tout est construit mais rien n'est publié.
+on:
+  push:
+    tags: [ "v[0-9]+.[0-9]+.[0-9]+" ]
+  pull_request:
+    branches: [ "main", "develop" ]
+    paths: [ ".github/workflows/release.yml" ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  client:
+    uses: ./.github/workflows/client-package.yml
+
+  release:
+    needs: client
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: bombergreviste-windows
+        path: windows
+    - name: Vérifier que les trois fichiers sont là
+      run: ls -l windows/*.exe windows/bundle/msi/*.msi windows/bundle/nsis/*.exe
+    - name: Créer la version sur GitHub
+      if: github.ref_type == 'tag'
+      uses: softprops/action-gh-release@v3
+      with:
+        generate_release_notes: true
+        fail_on_unmatched_files: true
+        files: |
+          windows/*.exe
+          windows/bundle/msi/*.msi
+          windows/bundle/nsis/*.exe
+
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+    - uses: actions/checkout@v7
+    # Donne aussi le nom en minuscules, que Docker exige.
+    - name: Choisir le nom et les tags de l'image
+      id: meta
+      uses: docker/metadata-action@v6
+      with:
+        images: ghcr.io/${{ github.repository }}-server
+        tags: |
+          type=semver,pattern={{version}}
+          type=semver,pattern={{major}}.{{minor}}
+          type=ref,event=pr
+    - name: Se connecter au registre de GitHub
+      if: github.ref_type == 'tag'
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    - name: Construire l'image, et la publier pour un tag
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: server/Dockerfile
+        push: ${{ github.ref_type == 'tag' }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}

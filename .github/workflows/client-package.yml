@@ -20,7 +20,8 @@ permissions:
 
 # Un nouveau push sur une PR annule le passage précédent, devenu inutile.
 concurrency:
-  group: client-package-${{ github.ref }}
+  # `github.workflow` est le workflow appelant : une publication n'annule pas la vérification d'une PR.
+  group: client-package-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -40,7 +41,15 @@ jobs:
     - run: npm ci
     - name: Construire l'exécutable et ses installeurs
       working-directory: client
-      run: npm run tauri build
+      shell: bash
+      # Pour un tag vX.Y.Z, l'application porte cette version au lieu de celle de tauri.conf.json.
+      run: |
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          echo "{\"version\":\"${GITHUB_REF_NAME#v}\"}" > version.json
+          npm run tauri build -- --config version.json
+        else
+          npm run tauri build
+        fi
     - name: Déposer l'exécutable et ses installeurs
       uses: actions/upload-artifact@v7
       with:
