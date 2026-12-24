@@ -15,7 +15,7 @@ La CI les lance sur chaque PR, puis de nouveau après la fusion dans `develop` o
 | Parties publiques et privées | Code, liste, refus, séparation entre parties, client disparu | `server/tests/connectionManager.test.ts` |
 | Page du jeu | Fichiers servis, chemins refusés, `/sante` | `server/tests/staticPage.test.ts` |
 | Lien d'invitation | Choix de l'adresse réseau du PC | `server/tests/lanAddress.test.ts` |
-| Démarrage | Le serveur écoute sur son port | `server/tests/server_starts.test.ts` |
+| Démarrage | `index.ts` : port, adresses affichées, lien d'invitation, page absente, port déjà pris | `server/tests/server_starts.test.ts` |
 | Client | Écrans, clavier, rendu, réseau | `client/tests/` |
 | Protocole | Format des messages partagés | `shared/tests/Protocol.test.ts` |
 
