@@ -6,7 +6,7 @@ const SPRITE_URLS = {
   wall: '/assets/sprites/mur_incassable.png',
   brick: '/assets/sprites/mur_cassable.png',
   bomb: '/assets/sprites/bombe_poser.png',
-  bomb_ticking: '/assets/sprites/bombe_qui_va_esploser.png',
+  bomb_ticking: '/assets/sprites/bombe_qui_va_exploser.png',
   explosion: '/assets/sprites/explosion.png',
   player1: '/assets/sprites/joueur_1.png',
   player2: '/assets/sprites/joueur_2.png',

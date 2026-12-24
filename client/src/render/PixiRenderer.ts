@@ -1,3 +1,6 @@
+// Avant tout démarrage de PixiJS : remplace le code généré par eval / new Function
+// (shaders, uniformes), interdit par la CSP de l'exécutable (tauri.conf.json).
+import 'pixi.js/unsafe-eval';
 import { Application } from 'pixi.js';
 import type { Scene } from './scenes/Scene';
 
