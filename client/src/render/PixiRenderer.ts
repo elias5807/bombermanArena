@@ -23,13 +23,23 @@ const BACKGROUND_COLOR = 0x1a1a1f;
  */
 export class PixiRenderer {
   private readonly app: Application;
+  private readonly sizeObserver: ResizeObserver;
   private scene: Scene | undefined;
   private destroyed = false;
 
   // Un moteur n'existe qu'une fois PixiJS démarré : voir `create`.
-  private constructor(app: Application) {
+  private constructor(app: Application, host: HTMLElement) {
     this.app = app;
     app.renderer.on('resize', this.handleResize);
+
+    // `resizeTo` ne réagit qu'à la fenêtre. L'élément change aussi de taille quand son écran
+    // s'affiche ou quand le panneau d'aide s'ouvre. Écran masqué, il mesure 0 : on attend.
+    this.sizeObserver = new ResizeObserver(() => {
+      if (host.clientWidth > 0 && host.clientHeight > 0) {
+        app.resize();
+      }
+    });
+    this.sizeObserver.observe(host);
   }
 
   /**
@@ -48,7 +58,7 @@ export class PixiRenderer {
       autoDensity: true,
     });
     host.appendChild(app.canvas);
-    return new PixiRenderer(app);
+    return new PixiRenderer(app, host);
   }
 
   /**
@@ -77,6 +87,7 @@ export class PixiRenderer {
       return;
     }
     this.destroyed = true;
+    this.sizeObserver.disconnect();
 
     this.scene?.destroy();
     this.scene = undefined;

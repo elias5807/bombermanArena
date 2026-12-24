@@ -234,8 +234,10 @@ html {
   justify-content: center;
 }
 
-/* Fix Canvas styling */
+/* Hors du flux : sinon l'ancienne taille du canvas empêche son cadre de rétrécir */
 .game-center canvas {
+  position: absolute;
+  inset: 0;
   max-width: 100%;
   max-height: 100%;
   width: 100%;
@@ -592,6 +594,16 @@ html {
 
 /* Petite fenêtre (Tauri : 800x600) : HUD plus étroit pour laisser de la place au plateau */
 @media (max-width: 1000px) {
+  /* L'aide passe par-dessus : à côté, elle ne laisserait presque rien au plateau */
+  .right-column {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    bottom: 20px;
+    z-index: 2;
+    max-width: calc(100% - 40px);
+    overflow-y: auto;
+  }
   .hud-left,
   .hud-right {
     width: 150px;

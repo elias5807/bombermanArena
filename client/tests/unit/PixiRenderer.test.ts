@@ -21,6 +21,7 @@ const pixi = vi.hoisted(() => {
     readonly init = vi.fn<(options: unknown) => Promise<void>>(() =>
       FakeApplication.initBehavior(),
     );
+    readonly resize = vi.fn();
     readonly destroy = vi.fn();
 
     constructor() {
@@ -33,10 +34,27 @@ const pixi = vi.hoisted(() => {
 
 vi.mock('pixi.js', () => ({ Application: pixi.FakeApplication }));
 
+/** Faux `ResizeObserver`, absent de Node : `notify` simule un changement de taille. */
+class FakeResizeObserver {
+  static last: FakeResizeObserver;
+  readonly observe = vi.fn();
+  readonly disconnect = vi.fn();
+  readonly notify: () => void;
+
+  constructor(callback: () => void) {
+    this.notify = callback;
+    FakeResizeObserver.last = this;
+  }
+}
+
 type FakeScene = Scene & { resize: Mock; destroy: Mock };
 
-function createHost(): HTMLElement & { appendChild: Mock } {
-  return { appendChild: vi.fn() } as unknown as HTMLElement & { appendChild: Mock };
+function createHost(size = { clientWidth: 800, clientHeight: 600 }): HTMLElement & {
+  appendChild: Mock;
+} {
+  return Object.assign(size, { appendChild: vi.fn() }) as unknown as HTMLElement & {
+    appendChild: Mock;
+  };
 }
 
 function createScene(): FakeScene {
@@ -65,6 +83,7 @@ describe('PixiRenderer', () => {
   beforeEach(() => {
     pixi.FakeApplication.created.length = 0;
     pixi.FakeApplication.initBehavior = () => Promise.resolve();
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   });
 
   afterEach(() => {
@@ -181,6 +200,28 @@ describe('PixiRenderer', () => {
       expect(scene.resize).toHaveBeenLastCalledWith({ width: 1024, height: 768 });
     });
 
+    it("suit la taille de l'élément, même quand la fenêtre ne change pas", async () => {
+      const host = createHost();
+      await PixiRenderer.create(host);
+      expect(FakeResizeObserver.last.observe).toHaveBeenCalledWith(host);
+
+      FakeResizeObserver.last.notify();
+
+      expect(lastApp().resize).toHaveBeenCalledOnce();
+    });
+
+    it("garde sa taille tant que l'écran de jeu est masqué, puis reprend la bonne", async () => {
+      const size = { clientWidth: 0, clientHeight: 0 };
+      await PixiRenderer.create(createHost(size));
+
+      FakeResizeObserver.last.notify();
+      expect(lastApp().resize).not.toHaveBeenCalled();
+
+      Object.assign(size, { clientWidth: 1024, clientHeight: 768 });
+      FakeResizeObserver.last.notify();
+      expect(lastApp().resize).toHaveBeenCalledOnce();
+    });
+
     it('ne prévient que la scène courante, pas les précédentes', async () => {
       const renderer = await PixiRenderer.create(createHost());
       const first = createScene();
@@ -213,6 +254,7 @@ describe('PixiRenderer', () => {
       const app = lastApp();
       expect(scene.destroy).toHaveBeenCalledOnce();
       expect(app.renderer.off).toHaveBeenCalledWith('resize', handler);
+      expect(FakeResizeObserver.last.disconnect).toHaveBeenCalledOnce();
       expect(app.destroy).toHaveBeenCalledWith(true, { children: true });
       // L'ordre compte : une fois détruit, PixiJS ne doit plus être utilisé.
       const destroyOrder = app.destroy.mock.invocationCallOrder[0];
