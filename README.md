@@ -76,7 +76,7 @@ Si personne n'arrive à se connecter :
 ## Démarrer le Serveur Manuellement
 
 ### Prérequis
-- **Node.js** 20+
+- **Node.js** 22.12 ou plus récent
 - **Docker Desktop** (si vous lancez via conteneur)
 
 ### Option A : Avec Docker (Recommandé)
@@ -129,7 +129,7 @@ Ouvrez l'URL affichée (par défaut `http://localhost:5173`) :
 4. Utilisez les flèches du clavier pour vous déplacer et la barre **Espace** pour poser des bombes.
 
 > [!TIP]
-> Le client utilise `VITE_CONNECTION_MODE=server` par défaut dans `client/.env.development` pour se connecter au serveur réel (`ws://localhost:3000`). Pour tester le client hors-ligne sans serveur, réglez cette variable sur `mock`.
+> Le client se connecte par défaut au serveur réel (`ws://localhost:3000`). Pour l'essayer sans serveur, avec une partie simulée : `npm run dev:mock`. Tout le détail est dans le [README du client](client/README.md).
 
 ---
 
@@ -204,8 +204,8 @@ npm run format:check
 Le projet suit des règles de contribution et de qualité de code strictes. Merci de consulter le guide complet **[CONTRIBUTING.md](CONTRIBUTING.md)** avant toute intervention.
 
 ### Points clés à respecter :
-- **Branches protégées** : Il est **interdit** de pousser directement sur `main` ou `develop`.
-- **Nommage des branches** : Créez vos branches depuis `develop` avec un préfixe de type (`feature/*`, `fix/*`, `docs/*`, `test/*`, `refactor/*`, `ci/*`, `chore/*`).
+- **`main` et `develop`** : il est **interdit** d'y pousser directement. GitHub ne le bloque pas encore : la règle de protection du dépôt existe, mais elle est désactivée.
+- **Nommage des branches** : Créez vos branches depuis `develop` avec un préfixe de type (`feat/*`, `fix/*`, `docs/*`, `test/*`, `refactor/*`, `ci/*`, `chore/*`).
 - **Commits conventionnels** : Format obligatoire `<type>: <description>` (`feat:`, `fix:`, `chore:`, `refactor:`, `ci:`, `docs:`, `test:`).
 - **Processus de Pull Request** :
   1. Toute PR doit cibler la branche **`develop`**.
@@ -219,4 +219,4 @@ Le projet suit des règles de contribution et de qualité de code strictes. Merc
   npm run lint
   npm run format:check
   ```
-- **Releases** : Lorsque `develop` est stabilisée, une PR vers `main` est effectuée avec la pose d'un **tag Git** (`vX.Y.Z`).
+- **Releases** : quand `develop` est stable, on ouvre une PR vers `main`, puis on pose un **tag Git** `vX.Y.Z` sur `main`. Le tag publie l'application Windows et l'image du serveur.
