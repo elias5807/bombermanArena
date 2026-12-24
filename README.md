@@ -205,7 +205,7 @@ Le projet suit des règles de contribution et de qualité de code strictes. Merc
 
 ### Points clés à respecter :
 - **`main` et `develop`** : il est **interdit** d'y pousser directement. GitHub ne le bloque pas encore : la règle de protection du dépôt existe, mais elle est désactivée.
-- **Nommage des branches** : Créez vos branches depuis `develop` avec un préfixe de type (`feat/*`, `fix/*`, `docs/*`, `test/*`, `refactor/*`, `ci/*`, `chore/*`).
+- **Nommage des branches** : Créez vos branches depuis `develop` avec un préfixe de type (`feature/*` ou `feat/*`, `fix/*`, `docs/*`, `test/*`, `refactor/*`, `ci/*`, `chore/*`).
 - **Commits conventionnels** : Format obligatoire `<type>: <description>` (`feat:`, `fix:`, `chore:`, `refactor:`, `ci:`, `docs:`, `test:`).
 - **Processus de Pull Request** :
   1. Toute PR doit cibler la branche **`develop`**.
@@ -219,4 +219,4 @@ Le projet suit des règles de contribution et de qualité de code strictes. Merc
   npm run lint
   npm run format:check
   ```
-- **Releases** : quand `develop` est stable, on ouvre une PR vers `main`, puis on pose un **tag Git** `vX.Y.Z` sur `main`. Le tag publie l'application Windows et l'image du serveur.
+- **Releases** : quand `develop` est stable, on crée une branche `release/X.Y.Z`, on ouvre une PR vers `main`, puis on pose un **tag Git** `vX.Y.Z` sur `main`. Le tag publie l'application Windows et l'image du serveur.

@@ -42,7 +42,8 @@ Voir [Pull Requests](#pull-requests) pour plus d'informations.
 Chaque nom de branche doit être composé du type de la modification/ajout.
 
 **Exemple :**
-- `feat/bonus`
+- `feature/bonus` (ou `feat/bonus`)
+- `release/1.0.0`
 - `fix/port-deja-pris`
 - `ci/lint-serveur-shared`
 
@@ -54,6 +55,6 @@ Cette Pull Request doit être **validée** par deux personnes (dont au moins une
 
 Après avoir été validée, cette pull request pourra être mergée sur la branche de développement.
 
-Lorsque l'équipe aura jugé que la branche de développement est dans un état stable et est prête pour une release, celle-ci sera mergée sur la branche principale après approbation de l'équipe.
+Lorsque l'équipe aura jugé que la branche de développement est dans un état stable et est prête pour une release, une branche `release/X.Y.Z` est créée depuis celle-ci, puis mergée sur la branche principale après approbation de l'équipe. Elle ne reçoit que des corrections.
 
 Il est également nécessaire de créer un tag pour chaque version sur la branche principale afin de pouvoir facilement trouver une version spécifique via celui-ci.
