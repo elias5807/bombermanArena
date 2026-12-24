@@ -1,12 +1,17 @@
 import { connect as connectTcp, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WebSocket, type WebSocketServer } from 'ws';
-import { GameEngine } from '../src/game/GameEngine.js';
-import { startConnectionManager } from '../src/network/connectionManager.js';
+import type { Server } from 'node:http';
+import { WebSocket } from 'ws';
+import type { GameEngine } from '../src/game/GameEngine.js';
+import { PING_INTERVAL_MS, startConnectionManager } from '../src/network/connectionManager.js';
+import { MAX_ROOMS, RoomManager, type Room } from '../src/network/roomManager.js';
 
 describe('startConnectionManager', () => {
+  let rooms: RoomManager;
+  /** Une partie publique déjà ouverte, que `join` rejoint. */
+  let room: Room;
   let engine: GameEngine;
-  let server: WebSocketServer;
+  let server: Server;
   const clients: WebSocket[] = [];
 
   beforeEach(async () => {
@@ -14,8 +19,10 @@ describe('startConnectionManager', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    engine = new GameEngine();
-    server = startConnectionManager(0, engine);
+    rooms = new RoomManager();
+    room = rooms.create('public')!;
+    engine = room.engine;
+    server = startConnectionManager(0, { rooms, pageUrl: () => 'http://192.168.1.20:3000' });
     await new Promise((resolve) => server.once('listening', resolve));
   });
 
@@ -52,7 +59,7 @@ describe('startConnectionManager', () => {
   async function join(playerName: string): Promise<{ client: WebSocket; playerId: string }> {
     const known = new Set(engine.buildLobbyStatus().players.map((p) => p.playerId));
     const client = await connect();
-    client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName }));
+    client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName, code: room.code }));
     await flush(client);
 
     const joined = engine.buildLobbyStatus().players.find((p) => !known.has(p.playerId));
@@ -79,7 +86,7 @@ describe('startConnectionManager', () => {
         client.send(payload);
         await flush(client);
 
-        client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice' }));
+        client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice', code: room.code }));
         await flush(client);
         expect(engine.getPlayersCount()).toBe(1);
       },
@@ -92,14 +99,18 @@ describe('startConnectionManager', () => {
       ['un pseudo vide', { type: 'JOIN_LOBBY', playerName: '   ' }],
       ['un pseudo trop long', { type: 'JOIN_LOBBY', playerName: 'A'.repeat(16) }],
       ['un pseudo non textuel', { type: 'JOIN_LOBBY', playerName: { toString: 1, valueOf: 1 } }],
+      ['un code non textuel', { type: 'JOIN_LOBBY', playerName: 'Alice', code: 3 }],
+      ['une visibilité inconnue', { type: 'CREATE_ROOM', playerName: 'Alice', visibility: 'x' }],
+      ['une partie sans pseudo', { type: 'CREATE_ROOM', visibility: 'public' }],
       ['un type inconnu', { type: 'INCONNU' }],
     ])('refuse %s', async (_cas, message) => {
       const client = await connect();
 
-      client.send(JSON.stringify(message));
+      client.send(JSON.stringify({ code: room.code, ...message }));
       await flush(client);
 
       expect(engine.getPlayersCount()).toBe(0);
+      expect(rooms.listPublic()).toHaveLength(1);
     });
 
     it('retire les espaces autour du pseudo', async () => {
@@ -157,7 +168,7 @@ describe('startConnectionManager', () => {
       const client = await connect();
       const closed = new Promise<number>((resolve) => client.once('close', resolve));
 
-      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'A'.repeat(2000) }));
+      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'A'.repeat(2000), code: room.code }));
 
       expect(await closed).toBe(1009);
     });
@@ -255,7 +266,7 @@ describe('startConnectionManager', () => {
       const received: unknown[] = [];
       client.on('message', (data) => received.push(JSON.parse(data.toString())));
 
-      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2' }));
+      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2', code: room.code }));
       await flush(client);
 
       expect(received).toEqual([{ type: 'JOIN_REJECTED', reason: 'game_in_progress' }]);
@@ -268,7 +279,7 @@ describe('startConnectionManager', () => {
     it("remplace le joueur du socket : l'ancien disparaît, le nouveau pseudo est pris en compte", async () => {
       const { client, playerId } = await join('Alice');
 
-      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2' }));
+      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2', code: room.code }));
       await flush(client);
 
       expect(engine.buildLobbyStatus().players.map((p) => p.playerName)).toEqual(['Alice2']);
@@ -280,7 +291,7 @@ describe('startConnectionManager', () => {
       const received: { type: string; playerId?: string }[] = [];
       client.on('message', (data) => received.push(JSON.parse(data.toString())));
 
-      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2' }));
+      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2', code: room.code }));
       await flush(client);
 
       const joined = received.find((message) => message.type === 'PLAYER_JOINED');
@@ -291,7 +302,7 @@ describe('startConnectionManager', () => {
     it('continue de déplacer le joueur du socket après le remplacement', async () => {
       const { client } = await join('Alice');
 
-      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2' }));
+      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2', code: room.code }));
       await flush(client);
       const newId = engine.buildLobbyStatus().players[0]?.playerId as string;
       await startGame();
@@ -304,11 +315,196 @@ describe('startConnectionManager', () => {
     it('libère la place du joueur à la fermeture du socket', async () => {
       const { client } = await join('Alice');
 
-      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2' }));
+      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'Alice2', code: room.code }));
       await flush(client);
       client.close();
 
       await vi.waitFor(() => expect(engine.getPlayersCount()).toBe(0));
     });
+  });
+
+  describe('parties publiques et privées', () => {
+    type Message = { type: string } & Record<string, unknown>;
+
+    /** Envoie `message` et rend tout ce que le serveur a répondu. */
+    async function ask(client: WebSocket, message: object): Promise<Message[]> {
+      const received: Message[] = [];
+      const listener = (data: { toString(): string }) =>
+        received.push(JSON.parse(data.toString()) as Message);
+      client.on('message', listener);
+      client.send(JSON.stringify(message));
+      await flush(client);
+      client.off('message', listener);
+      return received;
+    }
+
+    async function host(playerName: string, visibility: 'public' | 'private') {
+      const client = await connect();
+      const [joined] = await ask(client, { type: 'CREATE_ROOM', playerName, visibility });
+      return { client, joined: joined!, code: joined!.code as string };
+    }
+
+    it('crée une partie : son code, son lien et l’identifiant du créateur, avant son arrivée', async () => {
+      const client = await connect();
+
+      const messages = await ask(client, {
+        type: 'CREATE_ROOM',
+        playerName: 'Alice',
+        visibility: 'private',
+      });
+
+      expect(messages.map(({ type }) => type)).toEqual([
+        'ROOM_JOINED',
+        'PLAYER_JOINED',
+        'LOBBY_STATUS',
+        'GAME_STATE',
+      ]);
+      const [joined, arrival] = messages;
+      expect(joined).toMatchObject({
+        visibility: 'private',
+        inviteUrl: `http://192.168.1.20:3000/#partie=${joined!.code}`,
+      });
+      expect(joined!.code).toMatch(/^[A-HJKMNP-Z2-9]{5}$/);
+      expect(arrival!.playerId).toBe(joined!.playerId);
+    });
+
+    it('ne liste que les parties publiques', async () => {
+      await join('Zoé');
+      const alice = await host('Alice', 'public');
+      await host('Bob', 'private');
+      const visitor = await connect();
+
+      expect(await ask(visitor, { type: 'LIST_ROOMS' })).toEqual([
+        {
+          type: 'ROOM_LIST',
+          rooms: [
+            { code: room.code, hostName: 'Zoé', playerCount: 1, maxPlayers: 4 },
+            { code: alice.code, hostName: 'Alice', playerCount: 1, maxPlayers: 4 },
+          ],
+        },
+      ]);
+    });
+
+    it('retire de la liste une partie lancée', async () => {
+      await startGame();
+      await join('Bob');
+      engine.startGame();
+      const visitor = await connect();
+
+      expect(engine.phase).toBe('playing');
+      expect(await ask(visitor, { type: 'LIST_ROOMS' })).toEqual([{ type: 'ROOM_LIST', rooms: [] }]);
+    });
+
+    it('rejoint une partie privée avec son code, même en minuscules', async () => {
+      const { code } = await host('Alice', 'private');
+      const bob = await connect();
+
+      const [joined] = await ask(bob, {
+        type: 'JOIN_LOBBY',
+        playerName: 'Bob',
+        code: ` ${code.toLowerCase()} `,
+      });
+
+      expect(joined).toMatchObject({ type: 'ROOM_JOINED', code, visibility: 'private' });
+      expect(rooms.find(code)?.engine.getPlayersCount()).toBe(2);
+    });
+
+    it('refuse un code inconnu', async () => {
+      const client = await connect();
+
+      expect(
+        await ask(client, { type: 'JOIN_LOBBY', playerName: 'Bob', code: 'ZZZZZ' }),
+      ).toEqual([{ type: 'JOIN_REJECTED', reason: 'room_not_found' }]);
+    });
+
+    it('deux parties ne se voient pas : ni joueurs, ni lancement', async () => {
+      const alice = await host('Alice', 'private');
+      await join('Zoé');
+      await join('Bob');
+      const received: unknown[] = [];
+      alice.client.on('message', (data) => received.push(data));
+
+      engine.startGame();
+      await flush(alice.client);
+
+      expect(received).toEqual([]);
+      expect(rooms.find(alice.code)?.engine.phase).toBe('lobby');
+    });
+
+    it('le quatrième joueur apprend qu’il est entré avant que la partie se lance', async () => {
+      await join('A');
+      await join('B');
+      await join('C');
+      const client = await connect();
+
+      const messages = await ask(client, {
+        type: 'JOIN_LOBBY',
+        playerName: 'D',
+        code: room.code,
+      });
+
+      const types = messages.map(({ type }) => type);
+      expect(types[0]).toBe('ROOM_JOINED');
+      expect(types).toContain('GAME_STARTED');
+    });
+
+    it('supprime une partie quand son dernier joueur part', async () => {
+      const { client, code } = await host('Alice', 'public');
+
+      client.close();
+
+      await vi.waitFor(() => expect(rooms.find(code)).toBeUndefined());
+    });
+
+    it('changer de partie libère la place dans l’ancienne', async () => {
+      const { client, code } = await host('Alice', 'public');
+
+      await ask(client, { type: 'JOIN_LOBBY', playerName: 'Alice', code: room.code });
+
+      expect(rooms.find(code)).toBeUndefined();
+      expect(engine.getPlayersCount()).toBe(1);
+    });
+
+    it('refuse une nouvelle partie au-delà de MAX_ROOMS', async () => {
+      while (rooms.create('private')) {
+        // Remplit le serveur.
+      }
+      expect(MAX_ROOMS).toBeGreaterThan(1);
+
+      const { joined } = await host('Alice', 'public');
+
+      expect(joined).toEqual({ type: 'JOIN_REJECTED', reason: 'server_full' });
+    });
+  });
+
+  it('coupe un client qui ne répond plus, et garde les autres', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const pinged = startConnectionManager(0, { rooms });
+    try {
+      await new Promise((resolve) => pinged.once('listening', resolve));
+      const { port } = pinged.address() as AddressInfo;
+      const open = async (autoPong: boolean) => {
+        const client = new WebSocket(`ws://localhost:${port}`, { autoPong });
+        clients.push(client);
+        await new Promise((resolve) => client.once('open', resolve));
+        return client;
+      };
+      const silent = await open(false);
+      const alive = await open(true);
+      const closed = new Promise((resolve) => silent.once('close', resolve));
+
+      vi.advanceTimersByTime(PING_INTERVAL_MS);
+      await flush(alive);
+      vi.advanceTimersByTime(PING_INTERVAL_MS);
+      await closed;
+
+      expect(alive.readyState).toBe(WebSocket.OPEN);
+    } finally {
+      vi.useRealTimers();
+      for (const client of clients) {
+        client.terminate();
+      }
+      await new Promise((resolve) => pinged.close(resolve));
+    }
   });
 });
