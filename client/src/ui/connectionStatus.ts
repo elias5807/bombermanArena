@@ -28,8 +28,8 @@ export interface ConnectionStatusElements {
 }
 
 export interface ConnectionStatusOptions {
-  /** Adresse du serveur, citée quand il est injoignable. */
-  serverUrl: string;
+  /** L'adresse du serveur, citée quand il est injoignable. */
+  server: { readonly url: string };
   /** Relance la connexion (`app.start()`) : appelée par « Réessayer ». */
   retry: () => void;
 }
@@ -76,7 +76,7 @@ export class ConnectionStatus {
       }),
       bus.on('connection:error', () => {
         if (!this.open) {
-          this.show(unreachableMessage(this.options.serverUrl));
+          this.show(unreachableMessage(this.options.server.url));
         }
       }),
       bus.on('server:JOIN_REJECTED', ({ reason }) => {
@@ -100,7 +100,7 @@ export class ConnectionStatus {
 
   private readonly handleRetry = (): void => {
     const { message, retryButton } = this.elements;
-    message.textContent = `Connexion à ${this.options.serverUrl}...`;
+    message.textContent = `Connexion à ${this.options.server.url}...`;
     retryButton.disabled = true;
     this.options.retry();
   };

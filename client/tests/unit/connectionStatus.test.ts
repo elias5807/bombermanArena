@@ -23,7 +23,7 @@ function setup(serverUrl = SERVER_URL) {
   document.body.append(panel, actions);
   const retry = vi.fn();
   const status = new ConnectionStatus({ panel, message, retryButton, actions }, bus, {
-    serverUrl,
+    server: { url: serverUrl },
     retry,
   });
 

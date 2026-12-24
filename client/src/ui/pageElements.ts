@@ -4,6 +4,7 @@ import type { InviteElements } from './invitePanel';
 import type { LobbyElements } from './lobbyList';
 import type { RoomMenuElements } from './roomMenu';
 import type { NavigationElements } from './screenNavigator';
+import type { ServerAddressElements } from './serverAddressForm';
 
 /** Un type d'élément du DOM, tel que `HTMLButtonElement`, vérifié par `instanceof`. */
 export type ElementType<T extends Element> = new () => T;
@@ -36,6 +37,7 @@ export interface PageElements {
   navigation: NavigationElements;
   help: HelpPanelElements;
   connection: ConnectionStatusElements;
+  server: ServerAddressElements;
   rooms: RoomMenuElements;
   lobby: LobbyElements;
   invite: InviteElements;
@@ -85,6 +87,13 @@ export function findPageElements(root: ParentNode): PageElements {
       message: find('#connection-message', HTMLElement),
       retryButton: find('#btn-retry', HTMLButtonElement),
       actions: roomActions,
+    },
+    server: {
+      panel: find('#server-address', HTMLDetailsElement),
+      current: find('#server-current', HTMLElement),
+      input: find('#server-input', HTMLInputElement),
+      submitButton: find('#btn-connect-server', HTMLButtonElement),
+      error: find('#server-error', HTMLElement),
     },
     rooms: {
       actions: roomActions,

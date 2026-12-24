@@ -35,6 +35,16 @@
             <p id="connection-message"></p>
             <button id="btn-retry" class="btn secondary">Réessayer</button>
           </div>
+          <!-- Application de bureau seulement, tenu à jour par ui/serverAddressForm.ts -->
+          <details id="server-address" class="server-address" hidden>
+            <summary>Serveur : <span id="server-current"></span></summary>
+            <label for="server-input">Adresse du serveur ou lien d'invitation</label>
+            <div class="server-row">
+              <input type="text" id="server-input" autocomplete="off" spellcheck="false" />
+              <button id="btn-connect-server" class="btn secondary">Connecter</button>
+            </div>
+            <p id="server-error" role="alert" hidden></p>
+          </details>
           <!-- Étapes enchaînées par ui/roomMenu.ts, actives seulement connexion ouverte -->
           <fieldset id="room-actions" class="room-actions" disabled>
             <div id="step-menu" class="room-step">

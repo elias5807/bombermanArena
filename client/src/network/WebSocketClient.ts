@@ -28,12 +28,15 @@ export class WebSocketClient implements IGameConnection {
   private socket: WebSocket | null = null;
   /** Ouverture en cours : un second `connect()` l'attend au lieu d'ouvrir une autre socket. */
   private opening: Promise<void> | null = null;
+  /** La socket de l'ouverture en cours, que `disconnect()` doit pouvoir abandonner. */
+  private openingSocket: WebSocket | null = null;
   private readonly handlers = new Set<MessageHandler>();
   private readonly closeHandlers = new Set<CloseHandler>();
-  private readonly url: string;
+  private readonly getUrl: () => string;
 
-  constructor(url: string) {
-    this.url = url;
+  /** @param getUrl Donne l'adresse du serveur, lue à chaque ouverture : elle peut changer. */
+  constructor(getUrl: () => string) {
+    this.getUrl = getUrl;
   }
 
   /**
@@ -46,9 +49,14 @@ export class WebSocketClient implements IGameConnection {
     }
 
     if (!this.opening) {
-      this.opening = this.open().finally(() => {
-        this.opening = null;
+      const opening = this.open().finally(() => {
+        // Une ouverture abandonnée par `disconnect()` a pu être remplacée par une autre.
+        if (this.opening === opening) {
+          this.opening = null;
+          this.openingSocket = null;
+        }
       });
+      this.opening = opening;
     }
     return this.opening;
   }
@@ -56,7 +64,9 @@ export class WebSocketClient implements IGameConnection {
   private open(): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       try {
-        const ws = new WebSocket(this.url);
+        const url = this.getUrl();
+        const ws = new WebSocket(url);
+        this.openingSocket = ws;
 
         const onOpen = () => {
           cleanup();
@@ -66,7 +76,7 @@ export class WebSocketClient implements IGameConnection {
 
         const onError = () => {
           cleanup();
-          reject(new Error(`WebSocketClient : impossible de se connecter à ${this.url}`));
+          reject(new Error(`WebSocketClient : impossible de se connecter à ${url}`));
         };
 
         const onClose = (event: CloseEvent) => {
@@ -160,9 +170,13 @@ export class WebSocketClient implements IGameConnection {
   }
 
   /**
-   * Ferme proprement la connexion WebSocket.
+   * Ferme proprement la connexion WebSocket. Une ouverture en cours est abandonnée : son
+   * `connect()` est rejeté, et le suivant ouvre une autre socket.
    */
   disconnect(): void {
+    this.openingSocket?.close();
+    this.openingSocket = null;
+    this.opening = null;
     if (this.socket) {
       this.socket.close();
       this.socket = null;

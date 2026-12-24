@@ -6,20 +6,28 @@ export const DEFAULT_SERVER_URL = 'ws://localhost:3000';
 /** Origine de la page dans l'exécutable Windows : personne n'y écoute. */
 const TAURI_HOST = 'tauri.localhost';
 
+type PageLocation = Pick<Location, 'protocol' | 'host'>;
+
+/** `true` si la page `location` est celle de l'exécutable : aucun serveur de jeu ne l'a servie. */
+export function isAppPage({ protocol, host }: PageLocation): boolean {
+  return host === TAURI_HOST || (protocol !== 'http:' && protocol !== 'https:');
+}
+
 /**
  * URL du serveur qui a servi la page `location` : chez un invité, c'est le PC du créateur de la
  * partie. Dans l'exécutable, la page vient d'un fichier : c'est `DEFAULT_SERVER_URL`.
  */
-export function pageServerUrl({ protocol, host }: Pick<Location, 'protocol' | 'host'>): string {
-  if (host === TAURI_HOST || (protocol !== 'http:' && protocol !== 'https:')) {
+export function pageServerUrl(location: PageLocation): string {
+  if (isAppPage(location)) {
     return DEFAULT_SERVER_URL;
   }
-  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}`;
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
 }
 
 /**
  * URL du serveur WebSocket auquel le client se connecte : le serveur qui a servi la page, ou
- * `DEFAULT_SERVER_URL` en développement, où c'est Vite qui la sert.
+ * `DEFAULT_SERVER_URL` en développement, où c'est Vite qui la sert. Le joueur peut en choisir une
+ * autre si `CAN_CHOOSE_SERVER` (voir `serverAddress.ts`).
  *
  * Surchargeable au build via la variable `VITE_SERVER_URL`
  * (ex. `VITE_SERVER_URL=ws://serveur:3000 npm run build`). Vite l'injecte à la
@@ -63,3 +71,10 @@ function readConnectionMode(value: string | undefined): ConnectionMode {
 export const CONNECTION_MODE: ConnectionMode = readConnectionMode(
   import.meta.env.VITE_CONNECTION_MODE,
 );
+
+/**
+ * `true` si le joueur peut choisir le serveur : dans l'exécutable et en développement. Une page
+ * servie par le serveur de jeu ne parle qu'à lui, et le serveur simulé n'a pas d'adresse.
+ */
+export const CAN_CHOOSE_SERVER: boolean =
+  CONNECTION_MODE === 'server' && (!import.meta.env.PROD || isAppPage(window.location));
