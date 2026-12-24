@@ -1,0 +1,9 @@
+services:
+  server:
+    build:
+      # Le Dockerfile copie aussi le lockfile et shared/, situés à la racine.
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "3000:3000"
+    restart: unless-stopped

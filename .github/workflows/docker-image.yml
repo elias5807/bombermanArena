@@ -6,14 +6,20 @@ on:
   pull_request:
     branches: [ "main", "develop" ]
 
+permissions:
+  contents: read
+
+# Un nouveau push sur une PR annule le passage précédent, devenu inutile.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
 
   build:
-
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v4
+    - name: Obtenir le dépôt
+      uses: actions/checkout@v6
     - name: Créer image docker
-      working-directory: ./server
-      run: docker build --file Dockerfile --tag bomberman-server:$(date +%s) .
+      run: docker build --file ./server/Dockerfile --tag bomberman-server:${{ github.sha }} .
