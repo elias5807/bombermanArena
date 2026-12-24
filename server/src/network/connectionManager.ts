@@ -99,6 +99,9 @@ export function startConnectionManager(
 ): Server {
   const server = createServer(servePage ?? ((_request, response) => response.writeHead(404).end()));
   const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE_BYTES });
+  // `ws` répète ici les erreurs de `server`. Sans écouteur, Node s'arrêterait avant que l'appelant,
+  // qui écoute `server`, puisse les expliquer.
+  wss.on('error', () => {});
 
   const responsive = new WeakSet<WebSocket>();
   const heartbeat = setInterval(() => {
