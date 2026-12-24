@@ -9,6 +9,8 @@ Jeu multijoueur en réseau temps réel basé sur une architecture **Client-Serve
 
 ## Architecture du Monorepo
 
+Les schémas, les échanges entre client et serveur et des captures du jeu sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 Le projet est structuré sous forme de monorepo npm avec trois workspaces distincts :
 
 ```text
@@ -26,6 +28,7 @@ Le projet est structuré sous forme de monorepo npm avec trois workspaces distin
 │   ├── src/
 │   │   ├── game/               # Moteur de jeu (GameEngine, Grille, Collisions)
 │   │   │   ├── GameEngine.ts   # Logique autoritaire, spawns, détonations, scores
+│   │   │   ├── BonusField.ts   # Bonus laissés par les briques détruites
 │   │   │   └── grid.ts         # Génération de la carte et calcul des collisions
 │   │   ├── network/            # Gestion des sockets et du lobby
 │   │   │   ├── connectionManager.ts
@@ -42,6 +45,7 @@ Le projet est structuré sous forme de monorepo npm avec trois workspaces distin
 │   │   ├── ui/                 # Interface utilisateur (Menus, Lobby, HUD)
 │   │   └── main.ts             # Point d'entrée du client
 │   └── tests/                  # Tests unitaires et d'intégration
+├── docs/                       # Architecture (schémas, captures) et plan de test
 ├── start.bat                   # Script de lancement tout-en-un (Windows)
 ├── CONTRIBUTING.md             # Règles de contribution et GitFlow
 └── README.md
