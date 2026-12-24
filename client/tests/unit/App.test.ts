@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ServerMessage } from '@shared/protocol/messages';
 import { App, createConnection } from '../../src/App';
 import { MockServerAdapter } from '../../src/network/MockServerAdapter';
@@ -32,12 +32,24 @@ function pendingConnect(connection: FakeConnection) {
 }
 
 describe('createConnection', () => {
-  it('crée le serveur simulé en mode mock', () => {
-    expect(createConnection('mock')).toBeInstanceOf(MockServerAdapter);
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
-  it('crée la connexion réelle en mode server', () => {
-    expect(createConnection('server')).toBeInstanceOf(WebSocketClient);
+  it('crée le serveur simulé en mode mock, dans un client lancé en mode mock', async () => {
+    vi.stubEnv('VITE_CONNECTION_MODE', 'mock');
+
+    await expect(createConnection('mock')).resolves.toBeInstanceOf(MockServerAdapter);
+  });
+
+  it('refuse le mode mock dans un client lancé sans lui, dont le build ne contient pas le mock', async () => {
+    vi.stubEnv('VITE_CONNECTION_MODE', '');
+
+    await expect(createConnection('mock')).rejects.toThrow('npm run dev:mock');
+  });
+
+  it('crée la connexion réelle en mode server', async () => {
+    await expect(createConnection('server')).resolves.toBeInstanceOf(WebSocketClient);
   });
 });
 
