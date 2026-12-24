@@ -4,7 +4,7 @@
 @import '@fontsource/roboto/400.css';
 @import '@fontsource/roboto/700.css';
 
-/* Thème « Jour de manif » : bitume, carton de pancarte, jaune haute visibilité */
+/* Thème de Bombergréviste : bitume, carton de pancarte, jaune haute visibilité */
 :root {
   --asphalt: #2a2c30;
   --asphalt-dark: #1f2023;
@@ -151,15 +151,25 @@ body::before {
   color: var(--ink);
 }
 .placard h1 {
-  margin: 0;
+  margin: 6px 0 26px;
   font-family: var(--font-title);
-  font-size: 3.6rem;
+  font-size: 2.8rem;
   font-weight: 400;
   line-height: 1;
   text-align: center;
 }
+/* Le jeu de mots : « GRÉVISTE » ressort dans « BOMBERGRÉVISTE » */
+.placard h1 span,
+.logo-mini span {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 4px 8px;
+  background: var(--ink);
+  color: var(--hi-vis);
+  transform: rotate(-2deg);
+}
 .placard h2 {
-  margin: 14px 0 26px;
+  margin: -12px 0 26px;
   padding: 5px 18px;
   background: var(--ink);
   color: var(--hi-vis);
@@ -463,6 +473,13 @@ body::before {
   line-height: 1.1;
   text-align: center;
 }
+.logo-mini span {
+  display: block;
+  margin: 4px 0 0;
+  padding: 4px 2px;
+  background: var(--hi-vis);
+  color: var(--ink);
+}
 .btn.round-help {
   width: 56px;
   height: 56px;
@@ -627,10 +644,11 @@ body::before {
     padding: 30px 40px 12px;
   }
   .placard h1 {
-    font-size: 2.6rem;
+    margin: 4px 0 18px;
+    font-size: 2.5rem;
   }
   .placard h2 {
-    margin: 10px 0 14px;
+    margin: -6px 0 14px;
     font-size: 1.3rem;
   }
   .login-sprites-banner {

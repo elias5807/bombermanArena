@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bomberman Arena - Jour de manif</title>
+    <title>Bombergréviste</title>
   </head>
   <body>
     <div class="layout-container">
@@ -17,8 +17,9 @@
             <img src="/assets/sprites/joueur_3.png" class="character-preview" alt="P3" />
             <img src="/assets/sprites/joueur_4.png" class="character-preview" alt="P4" />
           </div>
-          <h1>BOMBERMAN<br />ARENA</h1>
-          <h2>Jour de manif</h2>
+          <h1>BOMBER<span>GRÉVISTE</span></h1>
+          <!-- Bandeau gardé de côté : retirer `hidden` pour l'afficher sous le titre -->
+          <h2 hidden>Jour de manif</h2>
           <div class="form-group">
             <label for="pseudo-input">Votre pseudo</label>
             <input
@@ -64,7 +65,7 @@
           <div id="canvas-container" class="game-center"></div>
 
           <div class="hud-right">
-            <div class="logo-mini">BOMBERMAN<br />ARENA</div>
+            <div class="logo-mini">BOMBER<span>GRÉVISTE</span></div>
             <button id="btn-show-help-game" class="btn round-help">?</button>
             <button id="btn-quit" class="btn danger">Quitter</button>
           </div>

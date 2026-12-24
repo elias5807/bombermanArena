@@ -1,4 +1,6 @@
-# Bomberman Arena
+# Bombergréviste
+
+Le jeu du projet Bomberman Arena.
 
 Projet de **Qualité de Développement** (BUT 3 Informatique).  
 Jeu multijoueur en réseau temps réel basé sur une architecture **Client-Serveur autoritaire** avec WebSockets.
