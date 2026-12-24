@@ -31,14 +31,21 @@ npm test --workspaces
 | N° | Étapes | Résultat attendu | Résultat |
 |---|---|---|---|
 | M1 | Cloner le projet, lancer `start.bat` | Le serveur démarre et le client s'ouvre | À faire |
-| M2 | Lancer `docker compose up --build`, connecter un client | Le client rejoint le salon | À faire |
-| M3 | Connecter 2 joueurs, lancer la partie | Les deux voient la même carte | À faire |
-| M4 | Garder une flèche enfoncée | Le personnage avance sans à-coups | À faire |
-| M5 | Poser une bombe, puis une autre avant l'explosion | La seconde est refusée | À faire |
-| M6 | Fermer un client en pleine partie | L'autre joueur gagne la partie | À faire |
-| M7 | Ouvrir l'exécutable Windows et jouer une partie | Polices, images et connexion fonctionnent | À faire |
-| M8 | Finir une partie, puis cliquer sur « Rejouer » | Le vainqueur et les scores s'affichent, puis une nouvelle partie démarre | À faire |
-| M9 | Rejoindre pendant une partie | Un message explique le refus sur l'écran de connexion | À faire |
+| M2 | Lancer `docker compose up --build`, connecter un client | Le client rejoint le salon | OK (A) |
+| M3 | Connecter 2 joueurs, lancer la partie | Les deux voient la même carte | OK (A) |
+| M4 | Garder une flèche enfoncée | Le personnage avance sans à-coups | OK (A) |
+| M5 | Poser une bombe, puis une autre avant l'explosion | La seconde est refusée | OK (A) |
+| M6 | Fermer un client en pleine partie | L'autre joueur gagne la partie | OK (A) |
+| M7 | Ouvrir l'exécutable Windows et jouer une partie | Polices, images et connexion fonctionnent | OK (B) |
+| M8 | Finir une partie, puis cliquer sur « Rejouer » | Le vainqueur et les scores s'affichent, puis une nouvelle partie démarre | OK (A) |
+| M9 | Rejoindre pendant une partie | Un message explique le refus sur l'écran de connexion | OK (A) |
+| M10 | Quitter une partie, revenir à la connexion, redimensionner la fenêtre, rejouer | La carte est entière et centrée | OK (B) |
+
+Campagne du 24/12/2026, avec des clients pilotés par script :
+
+- **A** : `develop` à `791ef2d`, serveur Docker, jusqu'à 4 clients dans un navigateur.
+- **B** : interface Bombergréviste (`c91ffb8`). M7 : exécutable en 800x600 contre un joueur automatique.
+  M10 : navigateur, en mode hors ligne, sur `e9cb54a`.
 
 ## Pas encore couvert
 
