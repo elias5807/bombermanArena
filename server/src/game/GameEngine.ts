@@ -49,6 +49,12 @@ export const MIN_MOVE_INTERVAL_MS = 50;
  */
 export type GamePhase = 'lobby' | 'playing' | 'over';
 
+/** Une case de la carte. */
+interface Cell {
+  col: number;
+  row: number;
+}
+
 /** Remet un message à un joueur. Le moteur ne sait pas comment il voyage. */
 export type SendMessage = (message: ServerMessage) => void;
 
@@ -88,7 +94,7 @@ export class GameEngine {
   private readonly bombs = new Map<string, ServerBomb>();
   private readonly bonuses: BonusField;
 
-  private readonly spawnPoints: { col: number; row: number }[];
+  private readonly spawnPoints: Cell[];
   private readonly random: () => number;
 
   /** @param random Hasard de la carte et des bonus : à fixer dans un test. */
@@ -403,10 +409,38 @@ export class GameEngine {
     return false;
   }
 
+  /**
+   * Fait exploser une bombe, et aussitôt celles que son souffle touche, de proche en proche. La fin
+   * de la partie se décide après la dernière : toute la chaîne compte comme un seul instant.
+   */
   private explodeBomb(bombId: string): void {
-    const bomb = this.bombs.get(bombId);
-    if (!bomb) return;
+    const chain = [bombId];
+    const destroyedBricks: Cell[] = [];
+    for (const id of chain) {
+      const explosion = this.detonate(id);
+      if (!explosion) continue;
+      destroyedBricks.push(...explosion.destroyedBricks);
+      for (const other of this.bombs.values()) {
+        if (
+          explosion.affectedCells.some(({ col, row }) => col === other.col && row === other.row)
+        ) {
+          chain.push(other.bombId);
+        }
+      }
+    }
 
+    this.checkGameOver();
+    if (this.currentPhase === 'playing') {
+      this.dropBonuses(destroyedBricks);
+    }
+  }
+
+  /** Applique et diffuse l'explosion d'une seule bombe. @returns `null` si elle a déjà explosé. */
+  private detonate(bombId: string): { affectedCells: Cell[]; destroyedBricks: Cell[] } | null {
+    const bomb = this.bombs.get(bombId);
+    if (!bomb) return null;
+
+    clearTimeout(bomb.timer);
     this.bombs.delete(bombId);
 
     const dirs = [
@@ -416,8 +450,8 @@ export class GameEngine {
       [-1, 0],
     ];
 
-    const affectedCells: { col: number; row: number }[] = [{ col: bomb.col, row: bomb.row }];
-    const destroyedBricks: { col: number; row: number }[] = [];
+    const affectedCells: Cell[] = [{ col: bomb.col, row: bomb.row }];
+    const destroyedBricks: Cell[] = [];
     // Une bombe posée avant la fin explose quand même, mais ne change plus le résultat.
     const isPlaying = this.currentPhase === 'playing';
     const owner = isPlaying ? this.players.get(bomb.ownerId) : undefined;
@@ -480,14 +514,10 @@ export class GameEngine {
       destroyedBricks,
       eliminatedPlayers,
     });
-
-    this.checkGameOver();
-    if (this.currentPhase === 'playing') {
-      this.dropBonuses(destroyedBricks);
-    }
+    return { affectedCells, destroyedBricks };
   }
 
-  private dropBonuses(destroyedBricks: { col: number; row: number }[]): void {
+  private dropBonuses(destroyedBricks: Cell[]): void {
     for (const { col, row } of destroyedBricks) {
       const bonus = this.bonuses.drop(col, row);
       if (bonus) {

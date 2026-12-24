@@ -10,7 +10,7 @@ La CI les lance sur chaque PR, puis de nouveau après la fusion dans `develop` o
 | Bombes | Limite par joueur, durée de la mèche, remise à zéro entre deux parties | `server/tests/GameEngine.test.ts` |
 | Phases de la partie | Lancement à 2 joueurs minimum, refus d'entrer en cours de partie ou à plus de 4, relance | `server/tests/GameEngine.test.ts` |
 | Fin de partie | Victoire, égalité, départ d'un joueur, scores, résultat figé | `server/tests/GameEngine.test.ts` |
-| Explosions | Portée, murs, briques, éliminations, score | `server/tests/GameEngine.test.ts` |
+| Explosions | Portée, murs, briques, éliminations, score, réaction en chaîne | `server/tests/GameEngine.test.ts` |
 | Bonus | Tirage, ramassage, effets, maximum, remise à zéro entre deux parties | `server/tests/GameEngine.test.ts` |
 | Carte | Murs, piliers, coins de départ dégagés | `server/tests/grid.test.ts` |
 | Réseau (intégration WebSocket) | Messages invalides ou trop gros, salon, identité des joueurs | `server/tests/connectionManager.test.ts` |
