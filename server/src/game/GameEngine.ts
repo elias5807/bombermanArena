@@ -10,6 +10,18 @@ import { DEFAULT_COLUMNS, DEFAULT_ROWS, generateGrid, isWalkable } from './grid.
 
 export const MAX_PLAYERS = 4;
 
+/** Délai entre la pose d'une bombe et son explosion, en millisecondes. */
+export const BOMB_FUSE_MS = 2500;
+
+/** Nombre de bombes qu'un joueur peut avoir en même temps sur la carte. */
+export const MAX_BOMBS_PER_PLAYER = 1;
+
+/**
+ * Délai minimal entre deux déplacements d'un joueur, en millisecondes. Bien plus court que la
+ * répétition du client (150 ms), pour ne pas ignorer deux touches pressées coup sur coup.
+ */
+export const MIN_MOVE_INTERVAL_MS = 50;
+
 export interface ServerPlayer {
   playerId: string;
   playerName: string;
@@ -18,6 +30,8 @@ export interface ServerPlayer {
   row: number;
   alive: boolean;
   score: number;
+  /** Instant du dernier déplacement accepté, pour limiter la cadence. */
+  lastMoveAt: number;
 }
 
 export interface ServerBomb {
@@ -84,6 +98,7 @@ export class GameEngine {
       row: spawn.row,
       alive: true,
       score: 0,
+      lastMoveAt: 0,
     };
 
     this.players.set(playerId, player);
@@ -167,6 +182,7 @@ export class GameEngine {
       player.row = spawn.row;
       player.alive = true;
       player.score = 0;
+      player.lastMoveAt = 0;
       i++;
     }
 
@@ -178,6 +194,11 @@ export class GameEngine {
   movePlayer(playerId: string, direction: Direction): boolean {
     const player = this.players.get(playerId);
     if (!player || !player.alive) {
+      return false;
+    }
+
+    const now = Date.now();
+    if (now - player.lastMoveAt < MIN_MOVE_INTERVAL_MS) {
       return false;
     }
 
@@ -196,6 +217,7 @@ export class GameEngine {
 
     player.col = targetCol;
     player.row = targetRow;
+    player.lastMoveAt = now;
 
     // Diffuser la nouvelle position à TOUS les joueurs du serveur
     this.broadcast({
@@ -218,14 +240,14 @@ export class GameEngine {
     const bombCol = player.col;
     const bombRow = player.row;
 
-    if (this.hasBomb(bombCol, bombRow)) {
+    if (this.hasBomb(bombCol, bombRow) || this.countBombs(playerId) >= MAX_BOMBS_PER_PLAYER) {
       return false;
     }
 
     const bombId = randomUUID();
     const timer = setTimeout(() => {
       this.explodeBomb(bombId);
-    }, 2500);
+    }, BOMB_FUSE_MS);
 
     const bomb: ServerBomb = {
       bombId,
@@ -247,6 +269,10 @@ export class GameEngine {
     });
 
     return true;
+  }
+
+  private countBombs(ownerId: string): number {
+    return Array.from(this.bombs.values()).filter((bomb) => bomb.ownerId === ownerId).length;
   }
 
   private hasBomb(col: number, row: number): boolean {

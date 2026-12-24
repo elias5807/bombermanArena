@@ -5,47 +5,47 @@ Jeu multijoueur en réseau temps réel basé sur une architecture **Client-Serve
 
 ---
 
-## 🏗️ Architecture du Monorepo
+## Architecture du Monorepo
 
 Le projet est structuré sous forme de monorepo npm avec trois workspaces distincts :
 
 ```text
-├── 📁 .github/workflows/          # Pipelines CI/CD (build, tests, docker)
-├── 🐳 docker-compose.yml          # Configuration Docker Compose
-├── ⚙️ package.json                 # Gestion des workspaces npm (client, server, shared)
-├── 📁 shared/                     # Code et contrats partagés (Single Source of Truth)
-│   ├── 📁 src/
-│   │   ├── 📁 protocol/           # Définition stricte des messages réseau WebSocket
-│   │   └── 📄 index.ts
-│   ├── ⚙️ package.json
-│   └── ⚙️ tsconfig.json
-├── 📁 server/                     # Backend Node.js (Serveur autoritaire)
-│   ├── 🐳 Dockerfile              # Image Docker du serveur
-│   ├── 📁 src/
-│   │   ├── 📁 game/               # Moteur de jeu (GameEngine, Grille, Collisions)
-│   │   │   ├── 📄 GameEngine.ts   # Logique autoritaire, spawns, détonations, scores
-│   │   │   └── 📄 grid.ts         # Génération de la carte et calcul des collisions
-│   │   ├── 📁 network/            # Gestion des sockets et du lobby
-│   │   │   ├── 📄 connectionManager.ts
-│   │   │   └── 📄 lobbyManager.ts
-│   │   └── 📄 index.ts            # Point d'entrée du serveur
-│   └── 📁 tests/                  # Tests unitaires du moteur de jeu et serveur
-├── 📁 client/                     # Frontend de bureau hybride (Vite / PixiJS / Tauri)
-│   ├── 📁 src/
-│   │   ├── 📁 core/               # Bus d'événements (EventBus, catalogue AppEvents)
-│   │   ├── 📁 network/            # WebSocketClient, MockServerAdapter, connectionBridge
-│   │   ├── 📁 render/             # Moteur de rendu PixiJS 8 (GameScene, GridLayout)
-│   │   ├── 📁 ui/                 # Interface utilisateur (Menus, Lobby, HUD)
-│   │   └── 📄 main.ts             # Point d'entrée du client
-│   └── 📁 tests/                  # Tests unitaires et d'intégration (176 tests)
-├── 📜 start.bat                   # Script de lancement tout-en-un (Windows)
-├── 📝 CONTRIBUTING.md             # Règles de contribution et GitFlow
-└── 📝 README.md
+├── .github/workflows/          # Pipelines CI/CD (build, tests, docker)
+├── docker-compose.yml          # Configuration Docker Compose
+├── package.json                 # Gestion des workspaces npm (client, server, shared)
+├── shared/                     # Code et contrats partagés (Single Source of Truth)
+│   ├── src/
+│   │   ├── protocol/           # Définition stricte des messages réseau WebSocket
+│   │   └── index.ts
+│   ├── package.json
+│   └── tsconfig.json
+├── server/                     # Backend Node.js (Serveur autoritaire)
+│   ├── Dockerfile              # Image Docker du serveur
+│   ├── src/
+│   │   ├── game/               # Moteur de jeu (GameEngine, Grille, Collisions)
+│   │   │   ├── GameEngine.ts   # Logique autoritaire, spawns, détonations, scores
+│   │   │   └── grid.ts         # Génération de la carte et calcul des collisions
+│   │   ├── network/            # Gestion des sockets et du lobby
+│   │   │   ├── connectionManager.ts
+│   │   │   └── lobbyManager.ts
+│   │   └── index.ts            # Point d'entrée du serveur
+│   └── tests/                  # Tests unitaires du moteur de jeu et serveur
+├── client/                     # Frontend de bureau hybride (Vite / PixiJS / Tauri)
+│   ├── src/
+│   │   ├── core/               # Bus d'événements (EventBus, catalogue AppEvents)
+│   │   ├── network/            # WebSocketClient, MockServerAdapter, connectionBridge
+│   │   ├── render/             # Moteur de rendu PixiJS 8 (GameScene, GridLayout)
+│   │   ├── ui/                 # Interface utilisateur (Menus, Lobby, HUD)
+│   │   └── main.ts             # Point d'entrée du client
+│   └── tests/                  # Tests unitaires et d'intégration
+├── start.bat                   # Script de lancement tout-en-un (Windows)
+├── CONTRIBUTING.md             # Règles de contribution et GitFlow
+└── README.md
 ```
 
 ---
 
-## ⚡ Démarrage Rapide (Windows)
+## Démarrage Rapide (Windows)
 
 Pour lancer le jeu complet (Serveur + Client) en un seul clic sous Windows :
 - Double-cliquez sur **`start.bat`** à la racine, ou exécutez dans un terminal :
@@ -56,7 +56,7 @@ Le script installe automatiquement les dépendances si nécessaire (`npm ci`), c
 
 ---
 
-## 🚀 Démarrer le Serveur Manuellement
+## Démarrer le Serveur Manuellement
 
 ### Prérequis
 - **Node.js** 20+
@@ -94,7 +94,7 @@ npm run start --workspace=@bomberman-area/server
 
 ---
 
-## 🎮 Démarrer le Client
+## Démarrer le Client
 
 Le client se lance depuis le dossier `client/` :
 ```bash
@@ -112,11 +112,11 @@ Ouvrez l'URL affichée (par défaut `http://localhost:5173`) :
 
 ---
 
-## 📡 Protocole WebSocket (`@bomberman-area/shared`)
+## Protocole WebSocket (`@bomberman-area/shared`)
 
 Toutes les communications passent par des messages JSON typés sous `shared/src/protocol/messages.ts`.
 
-### Messages Client ➔ Serveur
+### Messages Client → Serveur
 
 | Type | Paramètres | Rôle |
 | :--- | :--- | :--- |
@@ -125,7 +125,7 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 | `PLACE_BOMB` | `{ playerId: string }` | Intention de poser une bombe |
 | `START_GAME` | `{}` | Demande de lancement de partie pour tous |
 
-### Messages Serveur ➔ Client
+### Messages Serveur → Client
 
 | Type | Données | Rôle |
 | :--- | :--- | :--- |
@@ -151,7 +151,7 @@ Le serveur répond immédiatement avec `PLAYER_JOINED`, `LOBBY_STATUS` et `GAME_
 
 ---
 
-## 🧪 Qualité & Tests
+## Qualité & Tests
 
 Le projet applique une politique stricte de tests automatisés et de vérification des types :
 
@@ -171,7 +171,7 @@ npm run lint --workspace=@bomberman-area/client
 
 ---
 
-## 🤝 Contribution & GitFlow
+## Contribution & GitFlow
 
 Le projet suit des règles de contribution et de qualité de code strictes. Merci de consulter le guide complet **[CONTRIBUTING.md](CONTRIBUTING.md)** avant toute intervention.
 
