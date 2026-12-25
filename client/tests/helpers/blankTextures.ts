@@ -16,6 +16,8 @@ export function blankTextures(): SpriteTextures {
     bomb: blank(64, 64),
     bomb_ticking: blank(64, 64),
     explosion: blank(64, 64),
+    bonus_bomb: blank(64, 64),
+    bonus_range: blank(64, 64),
     player1: blank(64, 88),
     player2: blank(64, 88),
     player3: blank(64, 88),

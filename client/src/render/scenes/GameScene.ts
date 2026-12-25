@@ -2,6 +2,9 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import type {
   BombExplodedMessage,
   BombPlacedMessage,
+  BonusCollectedMessage,
+  BonusKind,
+  BonusState,
   GameStateMessage,
   PositionUpdatedMessage,
 } from '@shared/protocol/messages';
@@ -22,6 +25,11 @@ const SPRITE_CELL_SIZE = 64;
 export const BOMB_TICKING_DELAY_MS = 1500;
 /** Durée d'affichage du souffle d'une explosion, en millisecondes. */
 export const EXPLOSION_DURATION_MS = 400;
+
+const BONUS_TEXTURE_KEYS: Readonly<Record<BonusKind, SpriteKey>> = {
+  bomb: 'bonus_bomb',
+  range: 'bonus_range',
+};
 
 const PLAYER_TEXTURE_KEYS: SpriteKey[] = ['player1', 'player2', 'player3', 'player4'];
 
@@ -45,12 +53,12 @@ interface BombView {
 }
 
 /**
- * Scène de la partie : dessine l'état envoyé par le serveur (sol, murs, briques, bombes,
+ * Scène de la partie : dessine l'état envoyé par le serveur (sol, murs, briques, bonus, bombes,
  * explosions, joueurs) avec les sprites PixiJS.
  *
  * La scène ne décide de rien : elle ne simule pas la partie et ne sait pas qui gagne. Elle
- * écoute `server:GAME_STATE`, `server:POSITION_UPDATED`, `server:BOMB_PLACED` et
- * `server:BOMB_EXPLODED` et projette leur contenu sur la grille via `GridLayout`. Ses
+ * écoute `server:GAME_STATE`, `server:POSITION_UPDATED`, `server:BOMB_PLACED`,
+ * `server:BOMB_EXPLODED`, `server:BONUS_SPAWNED` et `server:BONUS_COLLECTED` et projette leur contenu sur la grille via `GridLayout`. Ses
  * seules minuteries sont visuelles (bombe qui clignote, souffle effacé) ; `destroy()` les
  * annule. Tant qu'aucun `GAME_STATE` n'est arrivé, elle dessine une grille vide.
  */
@@ -65,7 +73,7 @@ export class GameScene implements Scene {
   private readonly floorLayer = new Container();
   private readonly wallsLayer = new Container();
   private readonly entitiesLayer = new Container();
-  // Dans `entitiesLayer` : bombes et explosions, refaites à chaque changement, puis joueurs.
+  // Dans `entitiesLayer` : bonus, explosions et bombes, refaits à chaque changement, puis joueurs.
   private readonly effectsLayer = new Container();
   private readonly playersLayer = new Container();
 
@@ -85,6 +93,8 @@ export class GameScene implements Scene {
   /** Bombes posées, par `bombId`. */
   private readonly bombs = new Map<string, BombView>();
   private explosions: { r: number; c: number }[] = [];
+  /** Bonus à ramasser, par `bonusId`. */
+  private readonly bonuses = new Map<string, BonusState>();
 
   /** Minuteries visuelles en cours, annulées par `destroy()`. */
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
@@ -111,11 +121,13 @@ export class GameScene implements Scene {
       bus.on('server:POSITION_UPDATED', (message) => this.handlePositionUpdated(message)),
       bus.on('server:BOMB_PLACED', (message) => this.handleBombPlaced(message)),
       bus.on('server:BOMB_EXPLODED', (message) => this.handleBombExploded(message)),
+      bus.on('server:BONUS_SPAWNED', (message) => this.handleBonusSpawned(message)),
+      bus.on('server:BONUS_COLLECTED', (message) => this.handleBonusCollected(message)),
     ];
   }
 
   /**
-   * Applique un état complet du jeu : la carte, et les joueurs (créés, déplacés, ou retirés
+   * Applique un état complet du jeu : la carte, les bonus, et les joueurs (créés, déplacés, ou retirés
    * de l'écran quand ils sont absents du message).
    *
    * La scène l'appelle pour chaque `server:GAME_STATE` ; `GameView` l'appelle aussi une fois,
@@ -147,9 +159,13 @@ export class GameScene implements Scene {
       };
     });
 
-    for (const player of this.players) {
-      this.updatePlayerSprite(player);
+    if (message.bonuses) {
+      this.bonuses.clear();
+      for (const bonus of message.bonuses) {
+        this.bonuses.set(bonus.bonusId, bonus);
+      }
     }
+    this.redrawEntities();
   }
 
   get layout(): GridLayout | undefined {
@@ -235,6 +251,16 @@ export class GameScene implements Scene {
       this.explosions = this.explosions.filter((cell) => !blast.includes(cell));
       this.redrawEntities();
     }, EXPLOSION_DURATION_MS);
+  }
+
+  private handleBonusSpawned(bonus: BonusState): void {
+    this.bonuses.set(bonus.bonusId, bonus);
+    this.redrawEntities();
+  }
+
+  private handleBonusCollected({ bonusId }: BonusCollectedMessage): void {
+    this.bonuses.delete(bonusId);
+    this.redrawEntities();
   }
 
   /** `setTimeout` que `destroy()` annule. */
@@ -354,9 +380,13 @@ export class GameScene implements Scene {
     }
   }
 
-  /** Explosions, puis bombes, puis joueurs par-dessus. */
+  /** Bonus, puis explosions, puis bombes, puis joueurs par-dessus. */
   private drawEntities(layout: GridLayout): void {
     clearLayer(this.effectsLayer);
+
+    for (const { kind, col, row } of this.bonuses.values()) {
+      this.effectsLayer.addChild(this.centeredSprite(BONUS_TEXTURE_KEYS[kind], layout, col, row));
+    }
 
     for (const { r, c } of this.explosions) {
       this.effectsLayer.addChild(this.centeredSprite('explosion', layout, c, r));
