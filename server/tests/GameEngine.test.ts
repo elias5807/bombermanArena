@@ -10,25 +10,22 @@ import {
   START_RANGE,
 } from '../src/game/GameEngine.js';
 import { BONUS_DROP_CHANCE } from '../src/game/BonusField.js';
-import type { WebSocket } from 'ws';
+import { CELL_BRICK } from '../src/game/grid.js';
 
-function createMockSocket(): WebSocket {
-  const messages: string[] = [];
-  return {
-    readyState: 1, // WebSocket.OPEN
-    send: (data: string) => messages.push(data),
-    messages,
-  } as unknown as WebSocket;
+/** Un joueur sans connexion : garde les messages que le moteur lui envoie. */
+function inbox() {
+  const messages: ServerMessage[] = [];
+  return { messages, send: (message: ServerMessage) => void messages.push(message) };
 }
+
+/** Envoi d'un joueur dont les messages n'intéressent pas le test. */
+const ignore = () => {};
 
 describe('GameEngine', () => {
   it('ajoute des joueurs et leur attribue un identifiant et un spawn', () => {
     const engine = new GameEngine();
-    const socket1 = createMockSocket();
-    const socket2 = createMockSocket();
-
-    const p1 = engine.addPlayer(socket1, 'Alice');
-    const p2 = engine.addPlayer(socket2, 'Bob');
+    const p1 = engine.addPlayer(ignore, 'Alice');
+    const p2 = engine.addPlayer(ignore, 'Bob');
 
     expect(p1).toBeTruthy();
     expect(p2).toBeTruthy();
@@ -45,8 +42,8 @@ describe('GameEngine', () => {
 
   it('valide les déplacements et bloque les collisions avec les murs', () => {
     const engine = new GameEngine();
-    const p1 = engine.addPlayer(createMockSocket(), 'Alice')!;
-    engine.addPlayer(createMockSocket(), 'Bob');
+    const p1 = engine.addPlayer(ignore, 'Alice')!;
+    engine.addPlayer(ignore, 'Bob');
     engine.startGame();
 
     // Déplacement vers le haut (bloqué par le mur du haut en row 0)
@@ -62,8 +59,8 @@ describe('GameEngine', () => {
 
   it('pose une bombe et diffuse BOMB_PLACED', () => {
     const engine = new GameEngine();
-    const p1 = engine.addPlayer(createMockSocket(), 'Alice')!;
-    engine.addPlayer(createMockSocket(), 'Bob');
+    const p1 = engine.addPlayer(ignore, 'Alice')!;
+    engine.addPlayer(ignore, 'Bob');
     engine.startGame();
 
     const placed = engine.placeBomb(p1);
@@ -77,7 +74,7 @@ describe('GameEngine', () => {
 
 describe('règles de jeu', () => {
   let engine: GameEngine;
-  let socket: WebSocket;
+  let aliceInbox: ReturnType<typeof inbox>;
   let alice: string;
   let bob: string;
   /** Prochains tirages au sort. Ensuite, le hasard ne donne ni brique ni bonus. */
@@ -85,10 +82,9 @@ describe('règles de jeu', () => {
 
   /** Messages d'un type donné reçus par Alice. */
   function received<T extends ServerMessage['type']>(type: T) {
-    const { messages } = socket as unknown as { messages: string[] };
-    return messages
-      .map((data) => JSON.parse(data) as ServerMessage)
-      .filter((message): message is Extract<ServerMessage, { type: T }> => message.type === type);
+    return aliceInbox.messages.filter(
+      (message): message is Extract<ServerMessage, { type: T }> => message.type === type,
+    );
   }
 
   function place(playerId: string, col: number, row: number): void {
@@ -99,9 +95,9 @@ describe('règles de jeu', () => {
     vi.useFakeTimers();
     draws = [];
     engine = new GameEngine(undefined, undefined, () => draws.shift() ?? 0.99);
-    socket = createMockSocket();
-    alice = engine.addPlayer(socket, 'Alice')!;
-    bob = engine.addPlayer(createMockSocket(), 'Bob')!;
+    aliceInbox = inbox();
+    alice = engine.addPlayer(aliceInbox.send, 'Alice')!;
+    bob = engine.addPlayer(ignore, 'Bob')!;
     engine.startGame();
   });
 
@@ -175,7 +171,7 @@ describe('règles de jeu', () => {
     it("n'explose pas dans la partie suivante", () => {
       engine.placeBomb(alice);
       engine.removePlayer(bob);
-      engine.addPlayer(createMockSocket(), 'Chloé');
+      engine.addPlayer(ignore, 'Chloé');
       engine.startGame();
       vi.advanceTimersByTime(BOMB_FUSE_MS);
 
@@ -210,8 +206,8 @@ describe('règles de jeu', () => {
     });
 
     it('détruit la première brique, qui protège la suivante, et rapporte 50 points', () => {
-      engine.map[5]![6] = 2;
-      engine.map[5]![7] = 2;
+      engine.map[5]![6] = CELL_BRICK;
+      engine.map[5]![7] = CELL_BRICK;
 
       expect(explodeAt(5, 5).destroyedBricks).toEqual([{ col: 6, row: 5 }]);
       expect(engine.map[5]![6]).toBe(0);
@@ -257,7 +253,7 @@ describe('règles de jeu', () => {
 
     /** Alice fait sauter la brique (6, 5), à l'abri. */
     function destroyBrick(): void {
-      engine.map[5]![6] = 2;
+      engine.map[5]![6] = CELL_BRICK;
       place(alice, 5, 5);
       engine.placeBomb(alice);
       place(alice, 13, 11);
@@ -281,8 +277,7 @@ describe('règles de jeu', () => {
       expect(received('BONUS_SPAWNED')).toEqual([
         { type: 'BONUS_SPAWNED', bonusId: expect.any(String), kind, col: 6, row: 5 },
       ]);
-      const { messages } = socket as unknown as { messages: string[] };
-      expect(messages.slice(-2).map((m) => (JSON.parse(m) as ServerMessage).type)).toEqual([
+      expect(aliceInbox.messages.slice(-2).map(({ type }) => type)).toEqual([
         'BOMB_EXPLODED',
         'BONUS_SPAWNED',
       ]);
@@ -365,7 +360,7 @@ describe('règles de jeu', () => {
       destroyBrick();
       Object.assign(engine.getPlayer(alice)!, { maxBombs: MAX_BOMBS, range: MAX_RANGE });
       engine.removePlayer(bob);
-      engine.addPlayer(createMockSocket(), 'Chloé');
+      engine.addPlayer(ignore, 'Chloé');
 
       engine.startGame();
 
@@ -386,7 +381,7 @@ describe('règles de jeu', () => {
   describe('phases de la partie', () => {
     it('refuse de jouer dans le salon', () => {
       const lobby = new GameEngine();
-      const player = lobby.addPlayer(createMockSocket(), 'Alice')!;
+      const player = lobby.addPlayer(ignore, 'Alice')!;
 
       expect(lobby.phase).toBe('lobby');
       expect(lobby.movePlayer(player, 'right')).toBe(false);
@@ -395,7 +390,7 @@ describe('règles de jeu', () => {
 
     it('refuse de lancer une partie seul', () => {
       const lobby = new GameEngine();
-      lobby.addPlayer(createMockSocket(), 'Alice');
+      lobby.addPlayer(ignore, 'Alice');
 
       expect(lobby.startGame()).toBe(false);
       expect(lobby.phase).toBe('lobby');
@@ -409,12 +404,8 @@ describe('règles de jeu', () => {
     });
 
     it('refuse un joueur en pleine partie, sans la perturber', () => {
-      const late = createMockSocket();
-
-      expect(engine.addPlayer(late, 'Chloé')).toBeNull();
-      expect(
-        (late as unknown as { messages: string[] }).messages.map((m) => JSON.parse(m)),
-      ).toEqual([{ type: 'JOIN_REJECTED', reason: 'game_in_progress' }]);
+      expect(engine.joinRefusal).toBe('game_in_progress');
+      expect(engine.addPlayer(ignore, 'Chloé')).toBeNull();
       expect(engine.getPlayersCount()).toBe(2);
       expect(received('GAME_STARTED')).toHaveLength(1);
     });
@@ -422,7 +413,7 @@ describe('règles de jeu', () => {
     it('lance la partie à 4 joueurs', () => {
       const lobby = new GameEngine();
       for (const name of ['A', 'B', 'C', 'D']) {
-        lobby.addPlayer(createMockSocket(), name);
+        lobby.addPlayer(ignore, name);
       }
 
       expect(lobby.phase).toBe('playing');
@@ -430,11 +421,11 @@ describe('règles de jeu', () => {
 
     it('donne au nouveau venu une case de départ libre', () => {
       const lobby = new GameEngine();
-      const first = lobby.addPlayer(createMockSocket(), 'A')!;
-      lobby.addPlayer(createMockSocket(), 'B');
-      lobby.addPlayer(createMockSocket(), 'C');
+      const first = lobby.addPlayer(ignore, 'A')!;
+      lobby.addPlayer(ignore, 'B');
+      lobby.addPlayer(ignore, 'C');
       lobby.removePlayer(first);
-      lobby.addPlayer(createMockSocket(), 'D');
+      lobby.addPlayer(ignore, 'D');
 
       const cells = lobby.buildGameState().players.map(({ col, row }) => `${col},${row}`);
       expect(new Set(cells).size).toBe(3);
@@ -465,8 +456,7 @@ describe('règles de jeu', () => {
           ],
         },
       ]);
-      const { messages } = socket as unknown as { messages: string[] };
-      expect(messages.slice(-2).map((m) => (JSON.parse(m) as ServerMessage).type)).toEqual([
+      expect(aliceInbox.messages.slice(-2).map(({ type }) => type)).toEqual([
         'BOMB_EXPLODED',
         'GAME_OVER',
       ]);
@@ -488,7 +478,7 @@ describe('règles de jeu', () => {
 
     it('continue tant que deux joueurs sont en vie', () => {
       const trio = new GameEngine();
-      const ids = ['A', 'B', 'C'].map((name) => trio.addPlayer(createMockSocket(), name)!);
+      const ids = ['A', 'B', 'C'].map((name) => trio.addPlayer(ignore, name)!);
       trio.startGame();
       trio.removePlayer(ids[0]!);
       expect(trio.phase).toBe('playing');
@@ -523,15 +513,12 @@ describe('règles de jeu', () => {
 
     it('accepte de nouveaux joueurs, sans relancer toute seule à 4', () => {
       eliminateBob();
-      expect(engine.addPlayer(createMockSocket(), 'Chloé')).not.toBeNull();
-      expect(engine.addPlayer(createMockSocket(), 'David')).not.toBeNull();
+      expect(engine.addPlayer(ignore, 'Chloé')).not.toBeNull();
+      expect(engine.addPlayer(ignore, 'David')).not.toBeNull();
       expect(engine.phase).toBe('over');
 
-      const fifth = createMockSocket();
-      expect(engine.addPlayer(fifth, 'Eve')).toBeNull();
-      expect(
-        (fifth as unknown as { messages: string[] }).messages.map((m) => JSON.parse(m)),
-      ).toEqual([{ type: 'JOIN_REJECTED', reason: 'lobby_full' }]);
+      expect(engine.joinRefusal).toBe('lobby_full');
+      expect(engine.addPlayer(ignore, 'Eve')).toBeNull();
     });
 
     it('redevient un salon quand tout le monde est parti', () => {

@@ -1,6 +1,11 @@
 export const DEFAULT_COLUMNS = 15;
 export const DEFAULT_ROWS = 13;
 
+/** Contenu d'une case de la carte, tel que `GAME_STATE.map` l'envoie au client. */
+export const CELL_FLOOR = 0;
+export const CELL_WALL = 1;
+export const CELL_BRICK = 2;
+
 /**
  * Tire une carte au sort : bordure et piliers incassables, briques, et les quatre coins dégagés.
  *
@@ -17,9 +22,9 @@ export function generateGrid(
     map[r] = [];
     for (let c = 0; c < columns; c++) {
       if (r === 0 || r === rows - 1 || c === 0 || c === columns - 1) {
-        map[r][c] = 1; // Murs incassables en bordure
+        map[r][c] = CELL_WALL; // Bordure
       } else if (r % 2 === 0 && c % 2 === 0) {
-        map[r][c] = 1; // Piliers incassables
+        map[r][c] = CELL_WALL; // Piliers
       } else {
         // Laisser dégagées les zones de spawn dans les 4 coins
         const isP1Spawn = r < 3 && c < 3;
@@ -28,9 +33,9 @@ export function generateGrid(
         const isP4Spawn = r >= rows - 3 && c >= columns - 3;
 
         if (!isP1Spawn && !isP2Spawn && !isP3Spawn && !isP4Spawn && random() < 0.35) {
-          map[r][c] = 2; // Bloc cassable
+          map[r][c] = CELL_BRICK;
         } else {
-          map[r][c] = 0; // Sol vide
+          map[r][c] = CELL_FLOOR;
         }
       }
     }
@@ -49,8 +54,7 @@ export function isWalkable(
   const rowArr = map[row];
   if (!rowArr || col < 0 || col >= rowArr.length) return false;
 
-  // 1 = mur incassable, 2 = brique destructible
-  if (rowArr[col] !== 0) return false;
+  if (rowArr[col] !== CELL_FLOOR) return false;
 
   if (isBombAt && isBombAt(col, row)) return false;
 
