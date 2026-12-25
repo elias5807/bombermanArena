@@ -9,7 +9,7 @@ Jeu multijoueur en réseau temps réel basé sur une architecture **Client-Serve
 
 ## Architecture du Monorepo
 
-Les schémas, les échanges entre client et serveur et des captures du jeu sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Les schémas, les échanges entre client et serveur et des captures du jeu sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Le retour sur le projet est dans le [bilan qualitatif](docs/BILAN_QUALITATIF.md).
 
 Le projet est structuré sous forme de monorepo npm avec trois workspaces distincts :
 
