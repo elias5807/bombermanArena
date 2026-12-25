@@ -132,11 +132,11 @@ describe('application assemblée : serveur simulé → bus', () => {
       const bricksAtStart = MOCK_MAP.flat().filter((cell) => cell === 2).length;
       expect(gameStates).toBe(2);
       expect(applied).toHaveBeenCalledTimes(gameStates);
-      // Seul le joueur local survit ; les explosions ont cassé 5 briques et sont effacées.
+      // Seul le joueur local survit ; les explosions ont cassé 7 briques et sont effacées.
       expect(players.children).toHaveLength(1);
       expect(
         walls.children.filter((sprite) => (sprite as Sprite).texture === textures.brick),
-      ).toHaveLength(bricksAtStart - 5);
+      ).toHaveLength(bricksAtStart - 7);
       expect(effects.children).toHaveLength(0);
 
       scene.destroy();

@@ -158,10 +158,12 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 | `PLAYER_JOINED` | `{ playerId, playerName }` | Notifie l'arrivée d'un joueur |
 | `LOBBY_STATUS` | `{ players: [...] }` | Liste complète des joueurs en attente |
 | `GAME_STARTED` | `{ players: [...] }` | Déclenche le passage en jeu pour tous les clients |
-| `GAME_STATE` | `{ players, grid, map }` | Synchronisation de la carte (murs/briques) et des joueurs |
+| `GAME_STATE` | `{ players, grid, map, bonuses }` | Synchronisation de la carte (murs, briques, bonus) et des joueurs |
 | `POSITION_UPDATED` | `{ playerId, col, row, direction }` | Position autoritaire validée, diffusée à tous |
 | `BOMB_PLACED` | `{ bombId, playerId, col, row }` | Diffuse la pose d'une bombe sur la grille |
 | `BOMB_EXPLODED` | `{ bombId, affectedCells, destroyedBricks, eliminatedPlayers }` | Résultat de l'explosion, briques détruites et éliminations |
+| `BONUS_SPAWNED` | `{ bonusId, kind: 'bomb'\|'range', col, row }` | Une brique détruite a laissé un bonus |
+| `BONUS_COLLECTED` | `{ bonusId, playerId }` | Un joueur a ramassé un bonus : une bombe de plus, ou une case de portée de plus |
 | `GAME_OVER` | `{ winnerId, scores }` | Fin de partie décidée par le serveur ; `winnerId` vaut `null` en cas d'égalité |
 | `JOIN_REJECTED` | `{ reason: 'lobby_full'\|'game_in_progress'\|'room_not_found'\|'server_full' }` | Entrée refusée, envoyé au seul client concerné |
 
