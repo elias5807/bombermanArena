@@ -237,6 +237,54 @@ describe('règles de jeu', () => {
       expect(engine.getPlayer(alice)).toMatchObject({ alive: false, score: 0 });
     });
 
+    describe('en chaîne', () => {
+      /** Alice puis Bob posent chacun une bombe, une seconde après l'autre, puis s'éloignent. */
+      function placeTwo(first: [number, number], second: [number, number]): void {
+        place(alice, ...first);
+        engine.placeBomb(alice);
+        place(alice, 13, 11);
+        vi.advanceTimersByTime(1000);
+        place(bob, ...second);
+        engine.placeBomb(bob);
+        place(bob, 1, 11);
+        vi.advanceTimersByTime(BOMB_FUSE_MS - 1000);
+      }
+
+      it('une bombe touchée par un souffle explose aussitôt, et une seule fois', () => {
+        placeTwo([5, 5], [7, 5]);
+        expect(received('BOMB_EXPLODED').map(({ col }) => col)).toEqual([5, 7]);
+
+        vi.advanceTimersByTime(BOMB_FUSE_MS);
+        expect(received('BOMB_EXPLODED')).toHaveLength(2);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('une bombe hors de portée attend son tour', () => {
+        placeTwo([5, 5], [8, 5]);
+        expect(received('BOMB_EXPLODED')).toHaveLength(1);
+
+        vi.advanceTimersByTime(1000);
+        expect(received('BOMB_EXPLODED')).toHaveLength(2);
+      });
+
+      it('la partie ne finit qu’après toute la chaîne : deux joueurs touchés, c’est une égalité', () => {
+        place(alice, 5, 5);
+        engine.placeBomb(alice);
+        place(bob, 7, 5);
+        engine.placeBomb(bob);
+        place(alice, 3, 5); // touchée par la première bombe seulement
+        place(bob, 9, 5); // touché par la seconde seulement
+        vi.advanceTimersByTime(BOMB_FUSE_MS);
+
+        expect(received('GAME_OVER')).toEqual([expect.objectContaining({ winnerId: null })]);
+        expect(aliceInbox.messages.slice(-3).map(({ type }) => type)).toEqual([
+          'BOMB_EXPLODED',
+          'BOMB_EXPLODED',
+          'GAME_OVER',
+        ]);
+      });
+    });
+
     it('empêche un joueur éliminé de jouer', () => {
       engine.placeBomb(alice);
       vi.advanceTimersByTime(BOMB_FUSE_MS);
