@@ -127,14 +127,15 @@ export interface BombPlacedMessage {
   row: number;
 }
 
-/**
- * Message diffusé quand une bombe explose.
- */
+/** Score d'un joueur dans la partie en cours. */
 export interface PlayerScore {
   playerId: string;
   score: number;
 }
 
+/**
+ * Message diffusé quand une bombe explose.
+ */
 export interface BombExplodedMessage {
   type: 'BOMB_EXPLODED';
   bombId: string;
