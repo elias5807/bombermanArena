@@ -19,6 +19,13 @@ export interface GameViewOptions {
   loadSprites?: () => Promise<SpriteTextures>;
 }
 
+export interface GameViewElements {
+  /** Reçoit le canvas, qui suit sa taille. */
+  host: HTMLElement;
+  /** Message montré à la place du plateau quand le rendu échoue. */
+  error: Pick<HTMLElement, 'hidden'>;
+}
+
 interface Rendering {
   renderer: SceneHost;
   sprites: SpriteTextures;
@@ -41,10 +48,11 @@ interface Rendering {
  *
  * @example
  * // Après ScreenNavigator, qui affiche l'écran de jeu sur le même GAME_STARTED :
- * new GameView(document.querySelector('#canvas-container'), app.bus);
+ * new GameView({ host: elements.board, error: elements.boardError }, app.bus);
  */
 export class GameView {
   private readonly host: HTMLElement;
+  private readonly error: GameViewElements['error'];
   private readonly bus: AppEventBus;
   private readonly createRenderer: (host: HTMLElement) => Promise<SceneHost>;
   private readonly loadSprites: () => Promise<SpriteTextures>;
@@ -56,11 +64,11 @@ export class GameView {
   private grid: GridSize = DEFAULT_GRID;
 
   /**
-   * @param host Élément qui reçoit le canvas, et dont le canvas suit la taille.
    * @param bus Bus de l'application : le plateau et ses scènes y lisent l'état du serveur.
    */
-  constructor(host: HTMLElement, bus: AppEventBus, options: GameViewOptions = {}) {
+  constructor({ host, error }: GameViewElements, bus: AppEventBus, options: GameViewOptions = {}) {
     this.host = host;
+    this.error = error;
     this.bus = bus;
     this.createRenderer = options.createRenderer ?? ((element) => PixiRenderer.create(element));
     this.loadSprites = options.loadSprites ?? loadSprites;
@@ -76,13 +84,14 @@ export class GameView {
   }
 
   /**
-   * Remplace la scène par une neuve dès que le rendu est prêt. Un échec du rendu est écrit
-   * dans la console, et la partie suivante réessaie.
+   * Remplace la scène par une neuve dès que le rendu est prêt. Un échec du rendu est montré
+   * au joueur et écrit dans la console, et la partie suivante réessaie.
    */
   private showNewGame(): void {
     // Carte et joueurs de la partie précédente ne sont pas ceux de la nouvelle, que le serveur
     // décrit dans le GAME_STATE qui suit. Les dimensions du plateau, elles, ne changent pas.
     this.latestState = null;
+    this.error.hidden = true;
     this.rendering ??= this.startRendering().catch((error: unknown) => {
       this.rendering = null; // nouvel essai à la partie suivante
       throw error;
@@ -97,6 +106,7 @@ export class GameView {
         }
       })
       .catch((error: unknown) => {
+        this.error.hidden = false;
         console.error("Impossible d'initialiser le rendu :", error);
       });
   }
@@ -107,7 +117,8 @@ export class GameView {
   }
 
   private async startRendering(): Promise<Rendering> {
-    const renderer = await this.createRenderer(this.host);
-    return { renderer, sprites: await this.loadSprites() };
+    // Les images d'abord : si elles manquent, aucun canvas vide ne reste dans `host`.
+    const sprites = await this.loadSprites();
+    return { renderer: await this.createRenderer(this.host), sprites };
   }
 }

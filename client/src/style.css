@@ -572,6 +572,18 @@ body::before {
   max-height: 100%;
 }
 
+.board-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 20px;
+  font-size: 1.2rem;
+  text-align: center;
+}
+
 /* Chrono : panneau lumineux de circulation */
 .timer {
   padding: 8px;
