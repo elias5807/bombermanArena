@@ -53,6 +53,7 @@ const SELECTORS = [
   '.player-list',
   '.timer',
   '#canvas-container',
+  '#board-error',
 ];
 
 /** Renomme l'`id` ou retire la classe que vise `selector`, comme le ferait une retouche de la page. */
@@ -132,6 +133,7 @@ describe('findPageElements', () => {
       hudPlayers: get('.player-list'),
       timer: get('.timer'),
       board: get('#canvas-container'),
+      boardError: get('#board-error'),
     });
   });
 

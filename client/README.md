@@ -128,8 +128,9 @@ Points à connaître :
   en donnent des vides. `PixiRenderer` se teste avec une fausse application PixiJS, `GameView`
   avec un faux moteur. Le rendu lui-même (couleurs, netteté) se contrôle à l'œil avec
   `npm run dev:mock`.
-- Sans WebGL, PixiJS ne démarre pas : `GameView` écrit l'erreur dans la console (« Impossible
-  d'initialiser le rendu ») et réessaie à la partie suivante ; rien n'est affiché à l'écran.
+- Sans WebGL, ou si une image ne se charge pas, `GameView` affiche un message à la place du
+  plateau, écrit l'erreur dans la console (« Impossible d'initialiser le rendu ») et réessaie à la
+  partie suivante.
   PixiJS propose un moteur de repli Canvas 2D (`preference: ['webgl', 'canvas']`), non activé
   pour l'instant.
 - La politique de sécurité de Tauri interdit `eval` : `PixiRenderer.ts` importe donc

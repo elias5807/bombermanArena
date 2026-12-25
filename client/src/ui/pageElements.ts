@@ -47,6 +47,8 @@ export interface PageElements {
   timer: HTMLElement;
   /** Conteneur du plateau : le canvas PixiJS et l'encart de fin de partie. */
   board: HTMLElement;
+  /** Message affiché à la place du plateau quand le rendu échoue. */
+  boardError: HTMLElement;
 }
 
 /**
@@ -129,5 +131,6 @@ export function findPageElements(root: ParentNode): PageElements {
     hudPlayers: find('.player-list', HTMLElement),
     timer: find('.timer', HTMLElement),
     board: find('#canvas-container', HTMLElement),
+    boardError: find('#board-error', HTMLElement),
   };
 }

@@ -95,7 +95,7 @@ export function mountClient(page: ParentNode, app: App, options: MountOptions = 
   });
   // Abonné après la navigation : au GAME_STARTED, l'écran de jeu est affiché avant que le
   // plateau démarre PixiJS, qui mesure son conteneur.
-  new GameView(elements.board, app.bus, options.rendering);
+  new GameView({ host: elements.board, error: elements.boardError }, app.bus, options.rendering);
   new KeyboardInput(
     app.bus,
     () => navigation.screen === 'game' && app.state.isLocalPlayerAlive,

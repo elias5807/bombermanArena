@@ -32,7 +32,8 @@ function setup() {
     Promise.resolve(renderer),
   );
   const loadSprites = vi.fn<() => Promise<SpriteTextures>>(() => Promise.resolve(blankTextures()));
-  new GameView(HOST, bus, { createRenderer, loadSprites });
+  const error = { hidden: true };
+  new GameView({ host: HOST, error }, bus, { createRenderer, loadSprites });
 
   /** Le serveur lance une partie ; la scène est affichée au retour. */
   const startGame = async () => {
@@ -40,7 +41,7 @@ function setup() {
     await settle();
   };
 
-  return { bus, renderer, createRenderer, loadSprites, startGame };
+  return { bus, renderer, error, createRenderer, loadSprites, startGame };
 }
 
 /** Une promesse que le test tient quand il le décide. */
@@ -102,23 +103,35 @@ describe('GameView', () => {
     });
 
     it.each(['createRenderer', 'loadSprites'] as const)(
-      'un échec de %s est écrit dans la console, et la partie suivante réessaie',
+      'un échec de %s est montré au joueur, et la partie suivante réessaie',
       async (failing) => {
         const setupResult = setup();
-        const { renderer, startGame } = setupResult;
-        const error = new Error('WebGL indisponible');
-        setupResult[failing].mockRejectedValueOnce(error);
+        const { renderer, error, startGame } = setupResult;
+        const cause = new Error('WebGL indisponible');
+        setupResult[failing].mockRejectedValueOnce(cause);
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
         await startGame();
-        expect(consoleError).toHaveBeenCalledWith("Impossible d'initialiser le rendu :", error);
+        expect(consoleError).toHaveBeenCalledWith("Impossible d'initialiser le rendu :", cause);
+        expect(error.hidden).toBe(false);
         expect(renderer.scenes).toHaveLength(0);
 
         await startGame();
         expect(setupResult[failing]).toHaveBeenCalledTimes(2);
+        expect(error.hidden).toBe(true);
         expect(renderer.scenes).toHaveLength(1);
       },
     );
+
+    it('des images manquantes ne laissent pas de canvas vide', async () => {
+      const { createRenderer, loadSprites, startGame } = setup();
+      loadSprites.mockRejectedValueOnce(new Error('image introuvable'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await startGame();
+
+      expect(createRenderer).not.toHaveBeenCalled();
+    });
   });
 
   describe('une scène neuve par partie', () => {
