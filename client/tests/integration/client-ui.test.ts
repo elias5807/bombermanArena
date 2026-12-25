@@ -6,6 +6,7 @@ import indexHtml from '../../index.html?raw';
 import { App } from '../../src/App';
 import type { KeyboardSource, KeyPress } from '../../src/input/KeyboardInput';
 import { mountClient } from '../../src/mountClient';
+import { ServerAddress } from '../../src/serverAddress';
 import { CONNECTION_LOST_MESSAGE, JOIN_REJECTED_MESSAGES } from '../../src/ui/connectionStatus';
 import { blankTextures } from '../helpers/blankTextures';
 import { FakeConnection } from '../helpers/FakeConnection';
@@ -60,7 +61,7 @@ function fakeKeyboard() {
 }
 
 /** Monte le client sur `index.html` et attend l'ouverture de la connexion. */
-async function mount() {
+async function mount(server?: ServerAddress) {
   loadIndexPage();
   const connection = new FakeConnection();
   const renderer = new FakeRenderer();
@@ -77,6 +78,7 @@ async function mount() {
       loadSprites: () => Promise.resolve(textures),
     },
     keyboard: keyboard.source,
+    server,
   });
   const sentTypes = () => connection.sent.map(({ type }) => type);
   /** Couleur (1 à 4) de chaque joueur du plateau, dans l'ordre où la scène les a dessinés. */
@@ -305,6 +307,73 @@ describe('client monté sur index.html', () => {
     click('#btn-join-code');
 
     expect(connection.sent).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Bob', code: 'K7M2P' }]);
+  });
+
+  describe('application de bureau : choix du serveur', () => {
+    const INVITE = 'http://192.168.1.20:3000/#partie=K7M2P';
+
+    const mountApp = () => {
+      const server = new ServerAddress({ defaultUrl: 'ws://localhost:3000', canChoose: true });
+      return mount(server).then((client) => ({ ...client, server }));
+    };
+
+    /** Les demandes d'entrée envoyées : l'écran « Rejoindre » demande aussi la liste des parties. */
+    const joins = ({ connection }: Client) =>
+      connection.sent.filter(({ type }) => type === 'JOIN_LOBBY');
+
+    /** Colle le lien d'invitation dans le champ du code, puis rejoint. */
+    async function joinWithLink(): Promise<void> {
+      element<HTMLInputElement>('#pseudo-input').value = 'Bob';
+      click('#btn-open-join');
+      element<HTMLInputElement>('#code-input').value = INVITE;
+      click('#btn-join-code');
+      await settle();
+    }
+
+    it('un lien collé à la place du code rejoint la partie sur le PC de l’hôte', async () => {
+      const client = await mountApp();
+      const { connection, server } = client;
+
+      await joinWithLink();
+
+      expect(server.url).toBe('ws://192.168.1.20:3000');
+      expect(connection.connectCalls).toBe(2);
+      expect(joins(client)).toEqual([{ type: 'JOIN_LOBBY', playerName: 'Bob', code: 'K7M2P' }]);
+      expect(element('#server-current').textContent).toBe('192.168.1.20:3000');
+    });
+
+    it('serveur du lien injoignable : rien n’est envoyé, l’adresse est citée', async () => {
+      const client = await mountApp();
+      client.connection.connectOutcome = () => Promise.reject(new Error('injoignable'));
+
+      await joinWithLink();
+
+      expect(joins(client)).toEqual([]);
+      expect(element('#connection-message').textContent).toContain('192.168.1.20:3000');
+      expect(element<HTMLDetailsElement>('#server-address').open).toBe(true);
+    });
+
+    it('un lien vers le serveur actuel ne rouvre pas la connexion', async () => {
+      const client = await mountApp();
+      client.server.choose(INVITE);
+
+      await joinWithLink();
+
+      expect(client.connection.connectCalls).toBe(1);
+      expect(joins(client)).toHaveLength(1);
+    });
+
+    it('un lien donné comme adresse se connecte et prépare le code', async () => {
+      const { connection } = await mountApp();
+      element<HTMLInputElement>('#server-input').value = INVITE;
+
+      click('#btn-connect-server');
+      await settle();
+
+      expect(connection.connectCalls).toBe(2);
+      expect(element('#step-join').hidden).toBe(false);
+      expect(element<HTMLInputElement>('#code-input').value).toBe('K7M2P');
+    });
   });
 
   it('une partie relancée sur l’écran de fin repart d’un plateau neuf', async () => {

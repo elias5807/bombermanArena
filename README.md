@@ -60,10 +60,11 @@ Le script installe les dépendances si nécessaire (`npm ci`), compile le projet
 
 ### Jouer à plusieurs sur le même réseau
 
-La partie tourne sur le PC de celui qui lance `start.bat`. Les autres joueurs n'installent rien : un navigateur suffit.
+La partie tourne sur le PC de celui qui lance `start.bat`. Les autres joueurs n'installent rien : un navigateur suffit, ou l'application de bureau.
 
 1. Le créateur choisit **Héberger une partie**, publique ou privée, puis copie le lien affiché dans le salon.
 2. Les autres ouvrent ce lien. Ils peuvent aussi ouvrir l'adresse affichée dans la fenêtre du serveur et choisir **Rejoindre une partie** : dans la liste si elle est publique, avec son code si elle est privée.
+3. Dans l'application de bureau, coller le lien à la place du code. On peut aussi donner l'adresse du serveur en dépliant **Serveur** sur l'écran de connexion : elle est retenue pour la fois suivante.
 
 Si personne n'arrive à se connecter :
 
