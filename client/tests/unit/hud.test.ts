@@ -92,13 +92,13 @@ describe('Hud', () => {
         className: 'player-item p1',
         avatar: '/assets/sprites/joueur_1.png',
         name: 'Alice',
-        status: 'En jeu',
+        status: 'En jeu · 0 pts',
       },
       {
         className: 'player-item p2',
         avatar: '/assets/sprites/joueur_2.png',
         name: 'Bob',
-        status: 'En jeu',
+        status: 'En jeu · 0 pts',
       },
     ]);
   });
@@ -123,20 +123,50 @@ describe('Hud', () => {
       className: 'player-item p2 eliminated',
       avatar: '/assets/sprites/joueur_2.png',
       name: 'Bob',
-      status: 'Éliminé',
+      status: 'Éliminé · 0 pts',
     });
     expect(describeRows(game.list).map((row) => row.status)).toEqual([
-      'En jeu',
-      'Éliminé',
-      'En jeu',
+      'En jeu · 0 pts',
+      'Éliminé · 0 pts',
+      'En jeu · 0 pts',
     ]);
+  });
+
+  it('met à jour les scores à chaque explosion', () => {
+    game.start('p1', 'p2');
+    game.gameState([ALICE, BOB]);
+    game.bus.emit('server:BOMB_EXPLODED', {
+      type: 'BOMB_EXPLODED',
+      bombId: 'b1',
+      col: 1,
+      row: 1,
+      affectedCells: [],
+      eliminatedPlayers: ['p2'],
+      scores: [
+        { playerId: 'p1', score: 250 },
+        { playerId: 'p2', score: 50 },
+        { playerId: 'parti', score: 50 },
+      ],
+    });
+
+    expect(describeRows(game.list).map((row) => row.status)).toEqual([
+      'En jeu · 250 pts',
+      'Éliminé · 50 pts',
+    ]);
+
+    game.start('p1', 'p2');
+    game.gameState([ALICE, BOB]);
+    expect(describeRows(game.list)[0].status).toBe('En jeu · 0 pts');
   });
 
   it('grise un joueur que le GAME_STATE dit mort', () => {
     game.start('p1', 'p2');
     game.gameState([ALICE, { ...BOB, alive: false }]);
 
-    expect(describeRows(game.list).map((row) => row.status)).toEqual(['En jeu', 'Éliminé']);
+    expect(describeRows(game.list).map((row) => row.status)).toEqual([
+      'En jeu · 0 pts',
+      'Éliminé · 0 pts',
+    ]);
   });
 
   it('retire un joueur parti, et les autres gardent leur couleur', () => {
@@ -157,7 +187,10 @@ describe('Hud', () => {
     game.start('p1', 'p2');
     game.gameState([ALICE, BOB]);
 
-    expect(describeRows(game.list).map((row) => row.status)).toEqual(['En jeu', 'En jeu']);
+    expect(describeRows(game.list).map((row) => row.status)).toEqual([
+      'En jeu · 0 pts',
+      'En jeu · 0 pts',
+    ]);
   });
 
   it('redistribue les couleurs à chaque partie, comme le plateau', () => {
@@ -195,6 +228,9 @@ describe('Hud', () => {
     game.hud.dispose();
     game.explode('p2');
 
-    expect(describeRows(game.list).map((row) => row.status)).toEqual(['En jeu', 'En jeu']);
+    expect(describeRows(game.list).map((row) => row.status)).toEqual([
+      'En jeu · 0 pts',
+      'En jeu · 0 pts',
+    ]);
   });
 });

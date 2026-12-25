@@ -213,6 +213,10 @@ describe('règles de jeu', () => {
       expect(engine.map[5]![6]).toBe(0);
       expect(engine.map[5]![7]).toBe(2);
       expect(engine.getPlayer(alice)?.score).toBe(50);
+      expect(received('BOMB_EXPLODED').at(-1)?.scores).toEqual([
+        { playerId: alice, score: 50 },
+        { playerId: bob, score: 0 },
+      ]);
     });
 
     it('élimine un adversaire touché et rapporte 200 points', () => {

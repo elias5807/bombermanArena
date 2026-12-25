@@ -104,8 +104,8 @@ describe('GameState', () => {
 
       start('p1', 'p3');
       expect(state.players).toEqual([
-        { playerId: 'p1', alive: true },
-        { playerId: 'p3', alive: true },
+        { playerId: 'p1', alive: true, score: 0 },
+        { playerId: 'p3', alive: true, score: 0 },
       ]);
       expect(state.isLocalPlayerAlive).toBe(true);
 
@@ -217,8 +217,8 @@ describe('GameState', () => {
       ]);
 
       expect(state.players).toEqual([
-        { playerId: 'p2', name: 'Bob', alive: true },
-        { playerId: 'p1', name: 'Alice', alive: false },
+        { playerId: 'p2', name: 'Bob', alive: true, score: 0 },
+        { playerId: 'p1', name: 'Alice', alive: false, score: 0 },
       ]);
     });
 
@@ -235,8 +235,8 @@ describe('GameState', () => {
       gameState([{ playerId: 'p1' }, { playerId: 'p2', alive: false }]);
 
       expect(state.players).toEqual([
-        { playerId: 'p1', name: 'Alice', alive: true },
-        { playerId: 'p2', name: 'Bob', alive: false },
+        { playerId: 'p1', name: 'Alice', alive: true, score: 0 },
+        { playerId: 'p2', name: 'Bob', alive: false, score: 0 },
       ]);
     });
 

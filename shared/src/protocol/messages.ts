@@ -130,6 +130,11 @@ export interface BombPlacedMessage {
 /**
  * Message diffusé quand une bombe explose.
  */
+export interface PlayerScore {
+  playerId: string;
+  score: number;
+}
+
 export interface BombExplodedMessage {
   type: 'BOMB_EXPLODED';
   bombId: string;
@@ -138,6 +143,8 @@ export interface BombExplodedMessage {
   affectedCells: { col: number; row: number }[];
   destroyedBricks?: { col: number; row: number }[];
   eliminatedPlayers?: string[];
+  /** Scores de tous les joueurs, points de cette explosion compris. */
+  scores?: PlayerScore[];
 }
 
 /** Effet d'un bonus : une bombe de plus en même temps, ou une case de portée de plus. */
@@ -189,7 +196,7 @@ export interface GameOverMessage {
   type: 'GAME_OVER';
   /** Le survivant, ou `null` si les derniers joueurs ont été éliminés ensemble (égalité). */
   winnerId: string | null;
-  scores: { playerId: string; score: number }[];
+  scores: PlayerScore[];
 }
 
 /** Raison pour laquelle le serveur refuse un `JOIN_LOBBY` ou un `CREATE_ROOM`. */
