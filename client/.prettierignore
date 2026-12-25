@@ -2,3 +2,4 @@
 # mais pas par Prettier, qui ne lit que le .gitignore du dossier courant.
 src-tauri/target
 src-tauri/gen
+coverage

@@ -127,6 +127,12 @@ export interface BombPlacedMessage {
   row: number;
 }
 
+/** Score d'un joueur dans la partie en cours. */
+export interface PlayerScore {
+  playerId: string;
+  score: number;
+}
+
 /**
  * Message diffusé quand une bombe explose.
  */
@@ -138,6 +144,35 @@ export interface BombExplodedMessage {
   affectedCells: { col: number; row: number }[];
   destroyedBricks?: { col: number; row: number }[];
   eliminatedPlayers?: string[];
+  /** Scores de tous les joueurs, points de cette explosion compris. */
+  scores?: PlayerScore[];
+}
+
+/** Effet d'un bonus : une bombe de plus en même temps, ou une case de portée de plus. */
+export type BonusKind = 'bomb' | 'range';
+
+/** Un bonus posé sur la carte. */
+export interface BonusState {
+  bonusId: string;
+  kind: BonusKind;
+  col: number;
+  row: number;
+}
+
+/**
+ * Message diffusé quand une brique détruite laisse un bonus, juste après son `BOMB_EXPLODED`.
+ */
+export interface BonusSpawnedMessage extends BonusState {
+  type: 'BONUS_SPAWNED';
+}
+
+/**
+ * Message diffusé quand un joueur ramasse un bonus, juste après son `POSITION_UPDATED`.
+ */
+export interface BonusCollectedMessage {
+  type: 'BONUS_COLLECTED';
+  bonusId: string;
+  playerId: string;
 }
 
 /**
@@ -151,6 +186,8 @@ export interface GameStateMessage {
     rows: number;
   };
   map?: number[][];
+  /** Les bonus présents sur la carte. */
+  bonuses?: BonusState[];
 }
 
 /**
@@ -160,15 +197,12 @@ export interface GameOverMessage {
   type: 'GAME_OVER';
   /** Le survivant, ou `null` si les derniers joueurs ont été éliminés ensemble (égalité). */
   winnerId: string | null;
-  scores: { playerId: string; score: number }[];
+  scores: PlayerScore[];
 }
 
 /** Raison pour laquelle le serveur refuse un `JOIN_LOBBY` ou un `CREATE_ROOM`. */
 export type JoinRejectionReason =
-  | 'lobby_full'
-  | 'game_in_progress'
-  | 'room_not_found'
-  | 'server_full';
+  'lobby_full' | 'game_in_progress' | 'room_not_found' | 'server_full';
 
 /**
  * Réponse à un `JOIN_LOBBY` ou un `CREATE_ROOM` refusé, envoyée au seul client concerné. Il peut réessayer.
@@ -188,6 +222,7 @@ export type ServerMessage =
   | GameStateMessage
   | BombPlacedMessage
   | BombExplodedMessage
+  | BonusSpawnedMessage
+  | BonusCollectedMessage
   | GameOverMessage
   | JoinRejectedMessage;
-

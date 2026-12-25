@@ -10,9 +10,7 @@ const WIFI_INTERFACE = /wi-?fi|wlan|wlp|sans fil/i;
  * Adresses IPv4 de ce PC sur le réseau local, la plus probable en premier : le Wi-Fi, puis les
  * autres cartes. Aucune si le PC n'est relié à aucun réseau.
  */
-export function lanAddresses(
-  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
-): string[] {
+export function lanAddresses(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): string[] {
   return Object.entries(interfaces)
     .filter(([name]) => !VIRTUAL_INTERFACE.test(name))
     .sort(([a], [b]) => Number(WIFI_INTERFACE.test(b)) - Number(WIFI_INTERFACE.test(a)))

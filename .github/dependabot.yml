@@ -1,12 +1,24 @@
 version: 2
 
+# Les PR visent develop, comme les nôtres (par défaut, ce serait main).
+# Dependabot lit ce fichier sur main : un changement ne compte qu'après la prochaine version.
 updates:
+  # Un seul lockfile, à la racine, pour les trois workspaces.
   - package-ecosystem: npm
-    directory: /server
+    directory: /
+    target-branch: develop
     schedule:
-      interval: daily
+      interval: weekly
+    # Une PR pour toutes les mises à jour sans rupture, au lieu d'une par paquet.
+    groups:
+      npm:
+        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
+    target-branch: develop
     schedule:
-      interval: daily
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

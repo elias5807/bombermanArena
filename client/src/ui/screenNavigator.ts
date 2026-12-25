@@ -21,7 +21,7 @@ export interface NavigationElements {
   screens: Readonly<Record<ScreenName, HTMLElement>>;
   /** « Lancer la partie », dans le salon. */
   startButton: HTMLButtonElement;
-  /** « Retour au login », dans le salon. */
+  /** « Quitter le cortège », dans le salon. */
   leaveLobbyButton: HTMLButtonElement;
   /** « Quitter », pendant la partie. */
   quitButton: HTMLButtonElement;
@@ -44,7 +44,7 @@ export interface NavigationDependencies {
  * - « Lancer la partie » publie `input:start`, sans changer d'écran : c'est `server:GAME_STARTED`
  *   qui affiche la partie, chez tous les joueurs, car le serveur peut refuser le lancement. Le
  *   plateau (`GameView`) suit lui aussi le serveur, pas l'écran ;
- * - « Retour au login » et « Quitter » ferment la connexion, ce qui retire le joueur du
+ * - « Quitter le cortège » et « Quitter » ferment la connexion, ce qui retire le joueur du
  *   serveur, puis en ouvrent une neuve ;
  * - `connection:lost` ramène aussi à l'écran de connexion.
  *

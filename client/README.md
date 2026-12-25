@@ -6,7 +6,7 @@ Le serveur est dans `../server` et n'est pas nécessaire pour lancer le client
 
 ## Prérequis
 
-- Node.js 22 ou 24 LTS
+- Node.js 22.12 ou plus récent
 
 ## Démarrer
 
@@ -39,11 +39,9 @@ Vitest, Prettier), déclarés à la racine : les scripts échouent alors faute d
 | `npm run tauri dev`    | Lance l'application desktop (fenêtre Tauri)        |
 | `npm run tauri build`  | Produit l'exécutable et les installeurs Windows    |
 
-Les scripts `build`, `typecheck`, `lint`, `format:check` et `test` sont ceux
-attendus par le pipeline CI du pôle DevOps & Qualité
-(`.github/workflows/ci-cd-client.yml`, à venir). Les fins de ligne sont fixées
-à LF par `.gitattributes`, pour que `format:check` donne le même résultat sous
-Windows et sous Linux.
+La CI (`.github/workflows/`) lance `lint`, `format:check`, `build` et les tests à chaque PR, et
+construit l'application Windows. Les fins de ligne sont fixées à LF par le `.gitattributes` de la
+racine, pour que `format:check` donne le même résultat sous Windows et sous Linux.
 
 ## Application desktop (Tauri)
 
@@ -71,6 +69,9 @@ minutes. Les fichiers produits se trouvent dans `src-tauri/target/release/` :
 | `bomberman-arena.exe`                   | L'application   |
 | `bundle/msi/*.msi`, `bundle/nsis/*.exe` | Les installeurs |
 
+La CI les construit aussi (`.github/workflows/client-package.yml`) : ouvrir le dernier passage
+« Construire l'application Windows » dans l'onglet Actions, et télécharger `bombergreviste-windows`.
+
 Points à connaître :
 
 - Le port de développement est fixé à `5173` (`vite.config.ts`, `strictPort`) :
@@ -82,6 +83,9 @@ Points à connaître :
 - Les polices (Black Ops One, Roboto) sont des dépendances du client (`@fontsource/*`),
   importées par `src/style.css` : rien n'est téléchargé au lancement.
 - Les icônes (`src-tauri/icons/`) sont celles générées par défaut : à remplacer.
+- L'application ne contient pas de serveur. Au premier lancement elle cherche `localhost:3000` ;
+  sur un autre PC, le joueur ouvre « Serveur » sur l'écran de connexion et y colle l'adresse
+  (`192.168.1.20:3000`) ou le lien d'invitation. L'adresse est retenue pour la fois suivante.
 - Le Cargo.lock est versionné (`src-tauri/Cargo.lock`) : c'est une application,
   pas une bibliothèque, et la CI doit compiler les mêmes versions que nous.
 
@@ -91,14 +95,14 @@ L'affichage est dessiné avec [PixiJS 8](https://pixijs.com/) (WebGL), dans `src
 Au lancement, le client affiche l'écran de connexion puis la salle d'attente, en HTML
 (`index.html`) ; le plateau PixiJS n'apparaît qu'au début de la partie (`server:GAME_STARTED`).
 
-| Fichier                  | Rôle                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `GameView.ts`            | Plateau : démarre le moteur à la première partie, puis une `GameScene` neuve à chaque `GAME_STARTED`        |
-| `PixiRenderer.ts`        | Moteur : possède l'application PixiJS, affiche une scène à la fois et la prévient des changements de taille |
-| `scenes/Scene.ts`        | Interface d'un écran (`view`, `resize`, `destroy`) : le moteur ne connaît que celle-ci                      |
-| `scenes/GameScene.ts`    | Scène de la partie : dessine murs, briques, bombes, explosions et joueurs d'après les messages du serveur   |
-| `sprites/loadSprites.ts` | Charge les images de `public/assets/sprites/` et rend les textures que la scène dessine                     |
-| `GridLayout.ts`          | Géométrie de la grille, cases et pixels. Sans PixiJS, donc testable sans navigateur                         |
+| Fichier                  | Rôle                                                                                                             |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `GameView.ts`            | Plateau : démarre le moteur à la première partie, puis une `GameScene` neuve à chaque `GAME_STARTED`             |
+| `PixiRenderer.ts`        | Moteur : possède l'application PixiJS, affiche une scène à la fois et la prévient des changements de taille      |
+| `scenes/Scene.ts`        | Interface d'un écran (`view`, `resize`, `destroy`) : le moteur ne connaît que celle-ci                           |
+| `scenes/GameScene.ts`    | Scène de la partie : dessine murs, briques, bonus, bombes, explosions et joueurs d'après les messages du serveur |
+| `sprites/loadSprites.ts` | Charge les images de `public/assets/sprites/` et rend les textures que la scène dessine                          |
+| `GridLayout.ts`          | Géométrie de la grille, cases et pixels. Sans PixiJS, donc testable sans navigateur                              |
 
 ```ts
 const renderer = await PixiRenderer.create(document.getElementById('canvas-container')!);
@@ -145,14 +149,15 @@ l'intéresse, sans jamais appeler une autre couche directement.
 | `src/state/`   | État local du jeu, alimenté par les événements serveur                           |
 | `src/input/`   | `KeyboardInput` : flèches et espace traduits en `input:move`, `input:bomb`       |
 | `src/render/`  | Rendu PixiJS (`GameView`, `GameScene`) : dessine l'état reçu, ne décide rien     |
-| `src/ui/`      | Écrans branchés sur le bus (salon, HUD, chrono, fin de partie), navigation, aide |
+| `src/ui/`      | Écrans branchés sur le bus : choix de la partie, salon, HUD, fin de partie, aide |
 | `src/mocks/`   | Scénarios de parties rejoués hors ligne                                          |
 
 Seule lecture directe : les modules de `ui/` qui affichent les joueurs (salon, HUD, fin de
 partie) consultent aussi `GameState` (`app.state`), sans jamais le modifier.
 
 `src/App.ts` relie la connexion au bus, `src/mountClient.ts` y branche les autres couches sur la
-page et `src/main.ts` l'appelle (voir « Assemblage » plus bas).
+page et `src/main.ts` l'appelle (voir « Assemblage » plus bas). `src/serverAddress.ts` retient
+l'adresse du serveur, que le joueur peut changer.
 
 Le client ne contient **aucune logique de jeu autoritaire** : collisions,
 validation des déplacements et calcul des explosions appartiennent au serveur.
@@ -211,25 +216,33 @@ vient l'information : `connection:` la liaison avec le serveur, `server:` ce que
 annonce, `input:` ce que le joueur demande, `session:` ce que le client sait de lui-même,
 `state:` ce qu'il déduit de l'état du jeu.
 
-| Événement                 | Donnée                   | Publié par                                        | Écouté par                                               |
-| ------------------------- | ------------------------ | ------------------------------------------------- | -------------------------------------------------------- |
-| `connection:opened`       | —                        | `App`, une fois la connexion ouverte              | `ui/` (`ConnectionStatus` : « Rejoindre » actif)         |
-| `connection:closed`       | —                        | `App.stop()`, si la connexion était ouverte       | `state/`, `GameView`, `ui/` (`ConnectionStatus`)         |
-| `connection:lost`         | —                        | `App`, coupure venue du serveur                   | `GameView`, `state/`, `ui/` (retour à la connexion)      |
-| `connection:error`        | `{ error }`              | `App` (ouverture impossible), pont (envoi échoué) | `ui/` (`ConnectionStatus` : serveur injoignable)         |
-| `server:PLAYER_JOINED`    | `PlayerJoinedMessage`    | pont connexion ↔ bus, à la réception du message   | personne (le pont lit le message, pour `session:joined`) |
-| `server:LOBBY_STATUS`     | `LobbyStatusMessage`     | pont connexion ↔ bus, à la réception du message   | `ui/` (`LobbyView` : salon, bouton « Lancer »)           |
-| `server:GAME_STARTED`     | `GameStartedMessage`     | pont connexion ↔ bus, à la réception du message   | `GameView`, `state/`, `ui/` (écran, HUD, chrono, encart) |
-| `server:GAME_STATE`       | `GameStateMessage`       | pont connexion ↔ bus, à la réception du message   | `GameScene`, `GameView`, `state/`, `ui/` (`Hud`)         |
-| `server:POSITION_UPDATED` | `PositionUpdatedMessage` | pont connexion ↔ bus, à la réception du message   | `GameScene` (déplacement du sprite)                      |
-| `server:BOMB_PLACED`      | `BombPlacedMessage`      | pont connexion ↔ bus, à la réception du message   | `GameScene` (affichage bombe posée)                      |
-| `server:BOMB_EXPLODED`    | `BombExplodedMessage`    | pont connexion ↔ bus, à la réception du message   | `GameScene`, `state/` (éliminations), `ui/` (`Hud`)      |
-| `input:join`              | `{ playerName }`         | `ui/` (`ScreenNavigator`, « Rejoindre »)          | pont, qui envoie `JOIN_LOBBY`                            |
-| `input:move`              | `{ direction }`          | `input/` (`KeyboardInput`, flèches)               | pont, qui envoie `MOVE`                                  |
-| `input:bomb`              | —                        | `input/` (`KeyboardInput`, barre d'espace)        | pont, qui envoie `PLACE_BOMB`                            |
-| `input:start`             | —                        | `ui/` (`ScreenNavigator`, « Lancer la partie »)   | pont, qui envoie `START_GAME`                            |
-| `session:joined`          | `{ playerId }`           | pont, au 1er `PLAYER_JOINED` après `JOIN_LOBBY`   | `state/` (`GameState`), `ui/` (`LobbyView`)              |
-| `state:gameOver`          | `{ winnerId, outcome }`  | `state/` (`GameState`), une fois par partie       | `ui/` (`GameOverPanel`, `GameTimer`)                     |
+| Événement                 | Donnée                          | Publié par                                         | Écouté par                                                  |
+| ------------------------- | ------------------------------- | -------------------------------------------------- | ----------------------------------------------------------- |
+| `connection:opened`       | —                               | `App`, une fois la connexion ouverte               | `ui/` (`ConnectionStatus`, `RoomMenu`, `ServerAddressForm`) |
+| `connection:closed`       | —                               | `App.stop()`, si la connexion était ouverte        | `state/`, `GameView`, `ui/` (les trois mêmes)               |
+| `connection:lost`         | —                               | `App`, coupure venue du serveur                    | `state/`, `GameView`, `ui/` (retour à la connexion)         |
+| `connection:error`        | `{ error }`                     | `App` (ouverture impossible), pont (envoi échoué)  | `ui/` (`ConnectionStatus`, `ServerAddressForm`)             |
+| `server:ROOM_LIST`        | `RoomListMessage`               | pont, à la réception du message                    | `ui/` (`RoomMenu` : parties publiques)                      |
+| `server:ROOM_JOINED`      | `RoomJoinedMessage`             | pont, à la réception du message                    | `ui/` (écran du salon, `InvitePanel` : code et lien)        |
+| `server:JOIN_REJECTED`    | `JoinRejectedMessage`           | pont, à la réception du message                    | `ui/` (`ConnectionStatus` : raison du refus)                |
+| `server:PLAYER_JOINED`    | `PlayerJoinedMessage`           | pont, à la réception du message                    | personne (`LOBBY_STATUS` suit toujours)                     |
+| `server:LOBBY_STATUS`     | `LobbyStatusMessage`            | pont, à la réception du message                    | `ui/` (`LobbyView`, `GameOverPanel` : « Rejouer »)          |
+| `server:GAME_STARTED`     | `GameStartedMessage`            | pont, à la réception du message                    | `GameView`, `state/`, `ui/` (écran, HUD, chrono, encart)    |
+| `server:GAME_STATE`       | `GameStateMessage`              | pont, à la réception du message                    | `GameScene`, `GameView`, `state/`, `ui/` (`Hud`)            |
+| `server:POSITION_UPDATED` | `PositionUpdatedMessage`        | pont, à la réception du message                    | `GameScene`                                                 |
+| `server:BOMB_PLACED`      | `BombPlacedMessage`             | pont, à la réception du message                    | `GameScene`                                                 |
+| `server:BOMB_EXPLODED`    | `BombExplodedMessage`           | pont, à la réception du message                    | `GameScene`, `state/` (éliminations), `ui/` (`Hud`)         |
+| `server:BONUS_SPAWNED`    | `BonusSpawnedMessage`           | pont, à la réception du message                    | `GameScene`                                                 |
+| `server:BONUS_COLLECTED`  | `BonusCollectedMessage`         | pont, à la réception du message                    | `GameScene`                                                 |
+| `server:GAME_OVER`        | `GameOverMessage`               | pont, à la réception du message                    | `state/`, qui publie `state:gameOver`                       |
+| `input:host`              | `{ playerName, visibility }`    | `ui/` (`RoomMenu`, « Créer la partie »)            | pont, qui envoie `CREATE_ROOM` ; `ConnectionStatus`         |
+| `input:join`              | `{ playerName, code }`          | `ui/` (`RoomMenu`, partie choisie ou code)         | pont, qui envoie `JOIN_LOBBY` ; `ConnectionStatus`          |
+| `input:listRooms`         | —                               | `ui/` (`RoomMenu`, tant que la liste est affichée) | pont, qui envoie `LIST_ROOMS`                               |
+| `input:move`              | `{ direction }`                 | `input/` (`KeyboardInput`, flèches)                | pont, qui envoie `MOVE`                                     |
+| `input:bomb`              | —                               | `input/` (`KeyboardInput`, barre d'espace)         | pont, qui envoie `PLACE_BOMB`                               |
+| `input:start`             | —                               | `ui/` (`ScreenNavigator`, `GameOverPanel`)         | pont, qui envoie `START_GAME`                               |
+| `session:joined`          | `{ playerId }`                  | pont, juste avant `server:ROOM_JOINED`             | `state/` (`GameState`), `ui/` (`LobbyView`)                 |
+| `state:gameOver`          | `{ winnerId, outcome, scores }` | `state/` (`GameState`), une fois par partie        | `ui/` (`GameOverPanel`, `GameTimer`)                        |
 
 Points à connaître :
 
@@ -239,16 +252,13 @@ Points à connaître :
 - Une couche reçoit le bus sous le type `AppEventBus` et ne publie que les événements de sa
   ligne dans le tableau. Pour un nouvel événement, l'ajouter au catalogue : le compilateur
   refuse un nom ou une donnée qui n'y figure pas.
-- `GameScene` n'écoute que les quatre événements de la partie (`GAME_STATE`, `POSITION_UPDATED`,
-  `BOMB_PLACED`, `BOMB_EXPLODED`) et dessine ce qu'ils disent, sans rien décider. `GameView` en
-  crée une neuve à chaque `GAME_STARTED`. Si le `GAME_STATE` de la partie arrive avant elle
-  (pendant le démarrage de PixiJS), il le garde et le lui donne une fois, à sa création ; l'état
+- `GameScene` n'écoute que les événements du plateau (`GAME_STATE`, `POSITION_UPDATED`, bombes et
+  bonus) et dessine ce qu'ils disent, sans rien décider. `GameView` en crée une neuve à chaque
+  `GAME_STARTED`. Si le `GAME_STATE` de la partie arrive avant elle (pendant le démarrage de PixiJS), il le garde et le lui donne une fois, à sa création ; l'état
   d'une partie précédente n'est jamais repris.
-- `session:joined` et `state:gameOver` sont **provisoires** : le serveur ne dit ni au client quel
-  est son identifiant, ni quand la partie est finie. `state/GameState` publie `state:gameOver`
-  quand il reste au plus un joueur en vie après `GAME_STARTED` (éliminations et départs) ;
-  `outcome` vaut `victory`, `defeat` ou `draw`. Un futur message `GAME_OVER` pourra le remplacer
-  sans changer les abonnés.
+- Le serveur décide de tout ce qui compte : l'identifiant du joueur (`ROOM_JOINED`), la fin de la
+  partie, le gagnant et les scores (`GAME_OVER`). `GameState` n'ajoute que l'issue vue par le
+  joueur local : `victory`, `defeat` ou `draw`.
 
 ## Types partagés avec le serveur
 
@@ -289,16 +299,16 @@ elle est réelle ou simulée ; le choix se fait en un seul point, au démarrage
 d'étapes `{ delayMs, message }`, où `delayMs` est l'attente après l'étape précédente. Il en
 existe deux sortes :
 
-| Sorte          | Le rejeu démarre                          | Exemple        |
-| -------------- | ----------------------------------------- | -------------- |
-| `Scenario`     | dès la connexion                          | `lobby`        |
-| `JoinScenario` | à chaque `JOIN_LOBBY`, pour le nom envoyé | `game-session` |
+| Sorte          | Le rejeu démarre                                           | Exemple        |
+| -------------- | ---------------------------------------------------------- | -------------- |
+| `Scenario`     | dès la connexion                                           | `lobby`        |
+| `JoinScenario` | à chaque `CREATE_ROOM` ou `JOIN_LOBBY`, pour le nom envoyé | `game-session` |
 
 ```ts
 const connection: IGameConnection = new MockServerAdapter(gameSessionScenario);
 connection.onMessage((message) => console.log(message.type)); // avant connect()
 await connection.connect();
-connection.send({ type: 'JOIN_LOBBY', playerName: 'Louka' }); // lance le rejeu
+connection.send({ type: 'JOIN_LOBBY', playerName: 'Louka', code: 'ABCDE' }); // lance le rejeu
 ```
 
 ### Lancer le client hors ligne
@@ -311,8 +321,8 @@ npm run dev:mock
 `npm run dev:mock` lance Vite en mode `mock` (`vite --mode mock`), qui lit `.env.mock` :
 `VITE_CONNECTION_MODE=mock`. Le client rejoue alors `game-session` : on rejoint le salon sous
 son pseudo, trois joueurs fictifs arrivent, la partie démarre quand le salon est plein, puis
-les autres joueurs se déplacent et posent des bombes qui cassent des briques ; l'un d'eux est
-éliminé par la sienne.
+les autres joueurs se déplacent, posent des bombes qui cassent des briques et ramassent un bonus.
+Ils sont éliminés l'un après l'autre, et le joueur local gagne.
 
 Scénarios fournis (`src/mocks/fixtures/`) :
 
@@ -333,9 +343,9 @@ Points à connaître :
 - Ils suivent les règles du serveur : `tests/integration/mock-session.test.ts` rejoue chaque
   scénario et vérifie le salon, les cases de départ, les déplacements (une case, sur du sol),
   les bombes (posées sous le joueur, explosion 2,5 s plus tard, portée de 2 cases), les briques
-  détruites et les joueurs éliminés. Un scénario modifié qui ne les respecte plus échoue à ce
-  test. `game-session` doit en plus contenir chaque message du protocole.
-- Le mock ne réagit qu'à `JOIN_LOBBY` : il ne répond ni aux déplacements ni aux bombes du
+  détruites, les bonus et les joueurs éliminés. Un scénario modifié qui ne les respecte plus échoue à ce
+  test. `game-session` doit en plus contenir chaque message que reçoit un joueur en partie.
+- Le mock ne réagit qu'à `CREATE_ROOM` et `JOIN_LOBBY` : il ne répond ni aux déplacements ni aux bombes du
   joueur local (il faudrait refaire les règles du serveur dans le client), et il ignore
   `START_GAME` : la partie démarre quand le salon est plein, comme sur le serveur. En test,
   `sentMessages` donne la liste de ce qui a été envoyé.
@@ -343,7 +353,7 @@ Points à connaître :
   tiré au hasard.
 - Les messages sont livrés de façon asynchrone, en copie neuve : un abonné peut la
   modifier sans altérer le scénario. Après `disconnect()`, le rejeu s'arrête ; il reprend du
-  début à la connexion suivante, ou au `JOIN_LOBBY` suivant.
+  début à la connexion suivante, ou à l'entrée suivante dans une partie.
 - En test, les minuteurs simulés de Vitest (`vi.useFakeTimers()`) évitent d'attendre
   les délais : voir `tests/integration/mock-session.test.ts`.
 
@@ -389,11 +399,9 @@ Points à connaître :
   Après `stop()`, `start()` rouvre la connexion (le mock rejoue son scénario depuis le début).
 - Un envoi qui échoue (connexion fermée) est publié sur `connection:error` : la couche qui a
   publié la demande ne reçoit pas d'exception.
-- **Provisoire, à trancher avec le Backend** : `MOVE` exige un `playerId`, mais aucun message
-  du serveur ne dit au client lequel est le sien. En attendant, le pont retient celui du
-  premier `PLAYER_JOINED` reçu après l'envoi de `JOIN_LOBBY`, et n'envoie aucun `MOVE` avant.
-  `input:move` et `input:bomb` partent avec cet identifiant (`MOVE`, `PLACE_BOMB`). Avec le
-  mock, c'est celui du joueur local (`p1`), que `game-session` accueille aussitôt.
+- `MOVE` et `PLACE_BOMB` portent l'identifiant du joueur local, reçu avec `ROOM_JOINED`. Avant ce
+  message, le pont ne les envoie pas. Le serveur ne s'y fie pas : il connaît le joueur par sa
+  connexion.
 - Une coupure venue du serveur (`onClose`, appelé une fois par connexion ouverte, jamais après
   `disconnect()`) publie `connection:lost` ; `connection:closed` reste réservé à `stop()`.
   L'application revient à l'arrêt, et `start()` ouvre une connexion neuve. Le mock ne se coupe
@@ -414,22 +422,25 @@ Points à connaître :
 `mountClient(document, new App(connection))`, qui branche sur le bus les modules qui tiennent la
 page à jour, puis appelle `app.start()` :
 
-| Module                  | Rôle                                                                               |
-| ----------------------- | ---------------------------------------------------------------------------------- |
-| `ui/pageElements.ts`    | Seul à connaître les `id` de `index.html` ; nomme un élément manquant au démarrage |
-| `ui/screenNavigator.ts` | Écran visible (connexion, salon, partie) et boutons qui en changent                |
-| `render/GameView.ts`    | Plateau : une `GameScene` neuve à chaque `GAME_STARTED`, PixiJS démarré une fois   |
-| `ui/helpPanel.ts`       | Panneau d'aide                                                                     |
-
-Les autres modules de `ui/` (état de la connexion, salon, HUD, chrono, fin de partie) se tiennent
-à jour d'après le bus.
+| Module                                 | Rôle                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `ui/pageElements.ts`                   | Seul à connaître les `id` de `index.html` ; nomme un élément manquant au démarrage    |
+| `ui/screenNavigator.ts`                | Écran visible (connexion, salon, partie) et boutons qui en changent                   |
+| `ui/connectionStatus.ts`               | Message d'erreur de l'écran de connexion : serveur injoignable, coupure, refus        |
+| `ui/roomMenu.ts`                       | « Héberger » (publique ou privée) et « Rejoindre » (liste, code ou lien d'invitation) |
+| `ui/serverAddressForm.ts`              | Choix du serveur, dans l'application de bureau et en développement                    |
+| `ui/lobbyList.ts`, `ui/invitePanel.ts` | Salon : joueurs présents, code et lien d'invitation à copier                          |
+| `ui/hud.ts`, `ui/gameTimer.ts`         | Pendant la partie : joueurs en jeu ou éliminés, temps écoulé                          |
+| `ui/gameOverMessage.ts`                | Fin de partie : gagnant, scores, « Rejouer »                                          |
+| `ui/helpPanel.ts`                      | Panneau d'aide                                                                        |
+| `render/GameView.ts`                   | Plateau : une `GameScene` neuve à chaque `GAME_STARTED`, PixiJS démarré une fois      |
 
 Points à connaître :
 
 - `ScreenNavigator` ne parle au serveur que par le bus, et ne change d'écran que sur son ordre :
   « Lancer la partie » envoie la demande, `GAME_STARTED` affiche l'écran de jeu chez tous les
   joueurs. Il reçoit la session (`App`) et les vues de la session : un retour à l'écran de
-  connexion (« Retour au login », « Quitter », coupure) recrée le salon, le HUD, le chrono et
+  connexion (« Quitter le cortège », « Quitter », coupure) recrée le salon, le HUD, le chrono et
   l'encart de fin de partie.
 - `GameView` suit le serveur, pas l'écran : chaque `GAME_STARTED` lui fait afficher une scène
   neuve, même si la partie précédente est encore à l'écran (partie relancée pendant l'encart de
@@ -441,21 +452,8 @@ Points à connaître :
 - `tests/integration/client-ui.test.ts` monte le client sur le vrai `index.html`, avec une fausse
   connexion et un faux moteur de rendu : un parcours complet se teste sans navigateur.
 
-## État d'avancement
+## Limites connues
 
-En place : l'outillage, l'`EventBus` et son catalogue d'événements, les deux connexions
-(`WebSocketClient` vers le serveur réel, `MockServerAdapter` hors ligne) reliées au bus par
-`App.ts`, l'état de la partie (`GameState`), le clavier (`KeyboardInput`), les écrans branchés
-sur le bus (connexion, salon, partie avec HUD et chrono, fin de partie, aide) et le rendu PixiJS
-de l'état envoyé par le serveur (`GameView`, `GameScene`). `mountClient.ts` assemble le tout ;
-l'exécutable Tauri a une politique de sécurité stricte et ne contient pas le serveur simulé.
-
-Limites connues, décrites plus haut :
-
-- l'identifiant du joueur local est déduit du premier `PLAYER_JOINED` (voir « Assemblage ») et
-  la fin de partie est déduite par le client (voir le catalogue des événements) : tous deux
-  **provisoires**, faute de message du serveur ;
 - le mock ne répond ni aux déplacements ni aux bombes du joueur local ;
 - sans WebGL, le plateau ne s'affiche pas (pas de repli Canvas 2D) ;
-- les icônes de l'application Tauri sont celles générées par défaut ;
-- le pipeline CI du client reste à mettre en place par le pôle DevOps & Qualité.
+- les icônes de l'application Tauri sont celles générées par défaut.

@@ -9,6 +9,8 @@ Jeu multijoueur en réseau temps réel basé sur une architecture **Client-Serve
 
 ## Architecture du Monorepo
 
+Les schémas, les échanges entre client et serveur et des captures du jeu sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 Le projet est structuré sous forme de monorepo npm avec trois workspaces distincts :
 
 ```text
@@ -26,6 +28,7 @@ Le projet est structuré sous forme de monorepo npm avec trois workspaces distin
 │   ├── src/
 │   │   ├── game/               # Moteur de jeu (GameEngine, Grille, Collisions)
 │   │   │   ├── GameEngine.ts   # Logique autoritaire, spawns, détonations, scores
+│   │   │   ├── BonusField.ts   # Bonus laissés par les briques détruites
 │   │   │   └── grid.ts         # Génération de la carte et calcul des collisions
 │   │   ├── network/            # Gestion des sockets et du lobby
 │   │   │   ├── connectionManager.ts
@@ -42,6 +45,7 @@ Le projet est structuré sous forme de monorepo npm avec trois workspaces distin
 │   │   ├── ui/                 # Interface utilisateur (Menus, Lobby, HUD)
 │   │   └── main.ts             # Point d'entrée du client
 │   └── tests/                  # Tests unitaires et d'intégration
+├── docs/                       # Architecture (schémas, captures) et plan de test
 ├── start.bat                   # Script de lancement tout-en-un (Windows)
 ├── CONTRIBUTING.md             # Règles de contribution et GitFlow
 └── README.md
@@ -60,10 +64,11 @@ Le script installe les dépendances si nécessaire (`npm ci`), compile le projet
 
 ### Jouer à plusieurs sur le même réseau
 
-La partie tourne sur le PC de celui qui lance `start.bat`. Les autres joueurs n'installent rien : un navigateur suffit.
+La partie tourne sur le PC de celui qui lance `start.bat`. Les autres joueurs n'installent rien : un navigateur suffit, ou l'application de bureau.
 
 1. Le créateur choisit **Héberger une partie**, publique ou privée, puis copie le lien affiché dans le salon.
 2. Les autres ouvrent ce lien. Ils peuvent aussi ouvrir l'adresse affichée dans la fenêtre du serveur et choisir **Rejoindre une partie** : dans la liste si elle est publique, avec son code si elle est privée.
+3. Dans l'application de bureau, coller le lien à la place du code. On peut aussi donner l'adresse du serveur en dépliant **Serveur** sur l'écran de connexion : elle est retenue pour la fois suivante.
 
 Si personne n'arrive à se connecter :
 
@@ -76,7 +81,7 @@ Si personne n'arrive à se connecter :
 ## Démarrer le Serveur Manuellement
 
 ### Prérequis
-- **Node.js** 20+
+- **Node.js** 22.12 ou plus récent
 - **Docker Desktop** (si vous lancez via conteneur)
 
 ### Option A : Avec Docker (Recommandé)
@@ -84,7 +89,7 @@ Depuis la **racine du projet** :
 ```bash
 docker compose up --build
 ```
-Le jeu s'ouvre sur `http://localhost:3000`. Un conteneur ne connaît pas l'adresse du PC : pour obtenir des liens d'invitation, la donner avec `PUBLIC_URL` (par exemple `http://192.168.1.20:3000`). `PORT_HTTP` change le port publié.
+Le conteneur ne contient que le serveur, sur `ws://localhost:3000` : lancez le client à part (voir « Démarrer le Client »). Pour jouer à plusieurs depuis un navigateur, utilisez plutôt `start.bat`. `PORT_HTTP` change le port publié.
 
 L'image reprend les principes de celle de Fumovolution : construction en deux étapes, utilisateur sans privilège, système de fichiers en lecture seule et contrôle de santé sur `/sante`.
 
@@ -129,7 +134,7 @@ Ouvrez l'URL affichée (par défaut `http://localhost:5173`) :
 4. Utilisez les flèches du clavier pour vous déplacer et la barre **Espace** pour poser des bombes.
 
 > [!TIP]
-> Le client utilise `VITE_CONNECTION_MODE=server` par défaut dans `client/.env.development` pour se connecter au serveur réel (`ws://localhost:3000`). Pour tester le client hors-ligne sans serveur, réglez cette variable sur `mock`.
+> Le client se connecte par défaut au serveur réel (`ws://localhost:3000`). Pour l'essayer sans serveur, avec une partie simulée : `npm run dev:mock`. Tout le détail est dans le [README du client](client/README.md).
 
 ---
 
@@ -157,10 +162,12 @@ Toutes les communications passent par des messages JSON typés sous `shared/src/
 | `PLAYER_JOINED` | `{ playerId, playerName }` | Notifie l'arrivée d'un joueur |
 | `LOBBY_STATUS` | `{ players: [...] }` | Liste complète des joueurs en attente |
 | `GAME_STARTED` | `{ players: [...] }` | Déclenche le passage en jeu pour tous les clients |
-| `GAME_STATE` | `{ players, grid, map }` | Synchronisation de la carte (murs/briques) et des joueurs |
+| `GAME_STATE` | `{ players, grid, map, bonuses }` | Synchronisation de la carte (murs, briques, bonus) et des joueurs |
 | `POSITION_UPDATED` | `{ playerId, col, row, direction }` | Position autoritaire validée, diffusée à tous |
 | `BOMB_PLACED` | `{ bombId, playerId, col, row }` | Diffuse la pose d'une bombe sur la grille |
-| `BOMB_EXPLODED` | `{ bombId, affectedCells, destroyedBricks, eliminatedPlayers }` | Résultat de l'explosion, briques détruites et éliminations |
+| `BOMB_EXPLODED` | `{ bombId, affectedCells, destroyedBricks, eliminatedPlayers, scores }` | Résultat de l'explosion, briques détruites et éliminations |
+| `BONUS_SPAWNED` | `{ bonusId, kind: 'bomb'\|'range', col, row }` | Une brique détruite a laissé un bonus |
+| `BONUS_COLLECTED` | `{ bonusId, playerId }` | Un joueur a ramassé un bonus : une bombe de plus, ou une case de portée de plus |
 | `GAME_OVER` | `{ winnerId, scores }` | Fin de partie décidée par le serveur ; `winnerId` vaut `null` en cas d'égalité |
 | `JOIN_REJECTED` | `{ reason: 'lobby_full'\|'game_in_progress'\|'room_not_found'\|'server_full' }` | Entrée refusée, envoyé au seul client concerné |
 
@@ -184,7 +191,7 @@ Le projet applique une politique stricte de tests automatisés et de vérificati
 
 ```bash
 # Lancer les tests sur tous les workspaces
-npm test --workspaces
+npm test
 
 # Vérification TypeScript sans émission
 npm run typecheck
@@ -192,8 +199,9 @@ npm run typecheck
 # Compilation de l'ensemble du monorepo
 npm run build
 
-# Analyse statique du code (linter)
-npm run lint --workspace=@bomberman-area/client
+# Analyse statique (ESLint) et format (Prettier) de tous les workspaces
+npm run lint
+npm run format:check
 ```
 
 ---
@@ -203,8 +211,8 @@ npm run lint --workspace=@bomberman-area/client
 Le projet suit des règles de contribution et de qualité de code strictes. Merci de consulter le guide complet **[CONTRIBUTING.md](CONTRIBUTING.md)** avant toute intervention.
 
 ### Points clés à respecter :
-- **Branches protégées** : Il est **interdit** de pousser directement sur `main` ou `develop`.
-- **Nommage des branches** : Créez vos branches depuis `develop` avec un préfixe de type (`feature/*`, `fix/*`, `docs/*`, `test/*`, `refactor/*`, `ci/*`, `chore/*`).
+- **`main` et `develop`** : il est **interdit** d'y pousser directement. GitHub ne le bloque pas encore : la règle de protection du dépôt existe, mais elle est désactivée.
+- **Nommage des branches** : Créez vos branches depuis `develop` avec un préfixe de type (`feature/*` ou `feat/*`, `fix/*`, `docs/*`, `test/*`, `refactor/*`, `ci/*`, `chore/*`).
 - **Commits conventionnels** : Format obligatoire `<type>: <description>` (`feat:`, `fix:`, `chore:`, `refactor:`, `ci:`, `docs:`, `test:`).
 - **Processus de Pull Request** :
   1. Toute PR doit cibler la branche **`develop`**.
@@ -213,8 +221,9 @@ Le projet suit des règles de contribution et de qualité de code strictes. Merc
 - **Validation locale obligatoire avant soumission** :
   ```bash
   npm run typecheck
-  npm test --workspaces
-  npm run build --workspaces
-  npm run lint --workspace=@bomberman-area/client
+  npm test
+  npm run build
+  npm run lint
+  npm run format:check
   ```
-- **Releases** : Lorsque `develop` est stabilisée, une PR vers `main` est effectuée avec la pose d'un **tag Git** (`vX.Y.Z`).
+- **Releases** : quand `develop` est stable, on crée une branche `release/X.Y.Z`, on ouvre une PR vers `main`, puis on pose un **tag Git** `vX.Y.Z` sur `main`. Le tag publie l'application Windows et l'image du serveur.

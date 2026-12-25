@@ -6,7 +6,7 @@ const PLAYER_COLORS = 4;
 
 /**
  * Liste des joueurs de la partie, à gauche du plateau : une ligne par joueur présent,
- * avec son sprite, son nom et son état (« En jeu » ou « Éliminé »). Le joueur local
+ * avec son sprite, son nom, son état (« En jeu » ou « Éliminé ») et son score. Le joueur local
  * est mis en évidence, les éliminés sont grisés.
  *
  * Lit `GameState`, déjà à jour quand `server:GAME_STATE` et `server:BOMB_EXPLODED`
@@ -86,7 +86,7 @@ export class Hud {
 
     const status = document.createElement('div');
     status.className = 'player-status';
-    status.textContent = player.alive ? 'En jeu' : 'Éliminé';
+    status.textContent = `${player.alive ? 'En jeu' : 'Éliminé'} · ${player.score} pts`;
 
     info.append(avatar, name);
     row.append(info, status);

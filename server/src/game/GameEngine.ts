@@ -1,13 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import type { WebSocket } from 'ws';
 import type {
   ServerMessage,
   GameStateMessage,
   LobbyStatusMessage,
   Direction,
   JoinRejectionReason,
+  PlayerScore,
 } from '@bomberman-area/shared';
-import { DEFAULT_COLUMNS, DEFAULT_ROWS, generateGrid, isWalkable } from './grid.js';
+import { BonusField } from './BonusField.js';
+import {
+  CELL_BRICK,
+  CELL_FLOOR,
+  CELL_WALL,
+  DEFAULT_COLUMNS,
+  DEFAULT_ROWS,
+  generateGrid,
+  isWalkable,
+} from './grid.js';
 
 export const MAX_PLAYERS = 4;
 
@@ -17,8 +26,17 @@ export const MIN_PLAYERS_TO_START = 2;
 /** Délai entre la pose d'une bombe et son explosion, en millisecondes. */
 export const BOMB_FUSE_MS = 2500;
 
-/** Nombre de bombes qu'un joueur peut avoir en même temps sur la carte. */
-export const MAX_BOMBS_PER_PLAYER = 1;
+/** Nombre de bombes qu'un joueur peut avoir en même temps : au départ, puis avec tous les bonus. */
+export const START_BOMBS = 1;
+export const MAX_BOMBS = 4;
+
+/** Portée d'une bombe, en cases : au départ, puis avec tous les bonus. */
+export const START_RANGE = 2;
+export const MAX_RANGE = 5;
+
+/** Points gagnés par le poseur de la bombe, pour chaque brique et chaque adversaire touchés. */
+export const BRICK_SCORE = 50;
+export const ELIMINATION_SCORE = 200;
 
 /**
  * Délai minimal entre deux déplacements d'un joueur, en millisecondes. Bien plus court que la
@@ -32,14 +50,27 @@ export const MIN_MOVE_INTERVAL_MS = 50;
  */
 export type GamePhase = 'lobby' | 'playing' | 'over';
 
+/** Une case de la carte. */
+interface Cell {
+  col: number;
+  row: number;
+}
+
+/** Remet un message à un joueur. Le moteur ne sait pas comment il voyage. */
+export type SendMessage = (message: ServerMessage) => void;
+
 export interface ServerPlayer {
   playerId: string;
   playerName: string;
-  socket: WebSocket;
+  send: SendMessage;
   col: number;
   row: number;
   alive: boolean;
   score: number;
+  /** Nombre de bombes que le joueur peut avoir en même temps. */
+  maxBombs: number;
+  /** Portée des bombes que le joueur pose, en cases. */
+  range: number;
   /** Instant du dernier déplacement accepté, pour limiter la cadence. */
   lastMoveAt: number;
 }
@@ -49,6 +80,8 @@ export interface ServerBomb {
   col: number;
   row: number;
   ownerId: string;
+  /** Portée du joueur au moment de la pose. */
+  range: number;
   timer: NodeJS.Timeout;
 }
 
@@ -60,13 +93,18 @@ export class GameEngine {
   private currentPhase: GamePhase = 'lobby';
   private readonly players = new Map<string, ServerPlayer>();
   private readonly bombs = new Map<string, ServerBomb>();
+  private readonly bonuses: BonusField;
 
-  private readonly spawnPoints: { col: number; row: number }[];
+  private readonly spawnPoints: Cell[];
+  private readonly random: () => number;
 
-  constructor(columns = DEFAULT_COLUMNS, rows = DEFAULT_ROWS) {
+  /** @param random Hasard de la carte et des bonus : à fixer dans un test. */
+  constructor(columns = DEFAULT_COLUMNS, rows = DEFAULT_ROWS, random: () => number = Math.random) {
     this.columns = columns;
     this.rows = rows;
-    this.map = generateGrid(columns, rows);
+    this.random = random;
+    this.bonuses = new BonusField(random);
+    this.map = generateGrid(columns, rows, random);
 
     this.spawnPoints = [
       { col: 1, row: 1 },
@@ -80,24 +118,10 @@ export class GameEngine {
     return this.currentPhase;
   }
 
-  broadcast(message: ServerMessage): void {
-    const data = JSON.stringify(message);
+  private broadcast(message: ServerMessage): void {
     for (const player of this.players.values()) {
-      if (player.socket.readyState === 1 /* WebSocket.OPEN */) {
-        player.socket.send(data);
-      }
+      player.send(message);
     }
-  }
-
-  sendTo(socket: WebSocket, message: ServerMessage): void {
-    if (socket.readyState === 1 /* WebSocket.OPEN */) {
-      socket.send(JSON.stringify(message));
-    }
-  }
-
-  /** Prévient un client que son `JOIN_LOBBY` est refusé. */
-  rejectJoin(socket: WebSocket, reason: JoinRejectionReason): void {
-    this.sendTo(socket, { type: 'JOIN_REJECTED', reason });
   }
 
   /** Pourquoi un nouveau joueur serait refusé, ou `null` s'il peut entrer. */
@@ -111,14 +135,12 @@ export class GameEngine {
   /**
    * Ajoute un joueur au salon.
    *
+   * @param send appelé avec chaque message destiné à ce joueur.
    * @param playerId identifiant du joueur, s'il a déjà été annoncé au client.
-   * @returns son identifiant, ou `null` s'il est refusé : une partie est en cours ou le salon
-   * est plein. Le client en est alors prévenu.
+   * @returns son identifiant, ou `null` s'il est refusé : `joinRefusal` dit pourquoi.
    */
-  addPlayer(socket: WebSocket, playerName: string, playerId: string = randomUUID()): string | null {
-    const refusal = this.joinRefusal;
-    if (refusal) {
-      this.rejectJoin(socket, refusal);
+  addPlayer(send: SendMessage, playerName: string, playerId: string = randomUUID()): string | null {
+    if (this.joinRefusal) {
       return null;
     }
 
@@ -130,11 +152,13 @@ export class GameEngine {
     const player: ServerPlayer = {
       playerId,
       playerName,
-      socket,
+      send,
       col: spawn.col,
       row: spawn.row,
       alive: true,
       score: 0,
+      maxBombs: START_BOMBS,
+      range: START_RANGE,
       lastMoveAt: 0,
     };
 
@@ -145,7 +169,7 @@ export class GameEngine {
     this.broadcast(this.buildLobbyStatus());
 
     // Envoyer l'état de jeu actuel (y compris la carte synchronisée) au joueur qui vient de se connecter
-    this.sendTo(socket, this.buildGameState());
+    send(this.buildGameState());
 
     // Si le lobby est plein, on lance automatiquement la partie. Après une partie, on laisse
     // les joueurs lire le résultat : ils la relancent eux-mêmes.
@@ -206,6 +230,7 @@ export class GameEngine {
         rows: this.rows,
       },
       map: this.map.map((row) => [...row]),
+      bonuses: this.bonuses.list(),
     };
   }
 
@@ -221,9 +246,10 @@ export class GameEngine {
     this.currentPhase = 'playing';
 
     // Régénérer une carte fraîche pour la nouvelle partie
-    this.map = generateGrid(this.columns, this.rows);
+    this.map = generateGrid(this.columns, this.rows, this.random);
 
     this.clearBombs();
+    this.bonuses.clear();
 
     // Replacer chaque joueur sur son point de départ
     let i = 0;
@@ -233,6 +259,8 @@ export class GameEngine {
       player.row = spawn.row;
       player.alive = true;
       player.score = 0;
+      player.maxBombs = START_BOMBS;
+      player.range = START_RANGE;
       player.lastMoveAt = 0;
       i++;
     }
@@ -279,8 +307,27 @@ export class GameEngine {
       row: player.row,
       direction,
     });
+    this.collectBonus(player);
 
     return true;
+  }
+
+  /** Donne au joueur le bonus de sa case, s'il y en a un. Au maximum, il le ramasse sans effet. */
+  private collectBonus(player: ServerPlayer): void {
+    const bonus = this.bonuses.take(player.col, player.row);
+    if (!bonus) {
+      return;
+    }
+    if (bonus.kind === 'bomb') {
+      player.maxBombs = Math.min(player.maxBombs + 1, MAX_BOMBS);
+    } else {
+      player.range = Math.min(player.range + 1, MAX_RANGE);
+    }
+    this.broadcast({
+      type: 'BONUS_COLLECTED',
+      bonusId: bonus.bonusId,
+      playerId: player.playerId,
+    });
   }
 
   placeBomb(playerId: string): boolean {
@@ -292,7 +339,7 @@ export class GameEngine {
     const bombCol = player.col;
     const bombRow = player.row;
 
-    if (this.hasBomb(bombCol, bombRow) || this.countBombs(playerId) >= MAX_BOMBS_PER_PLAYER) {
+    if (this.hasBomb(bombCol, bombRow) || this.countBombs(playerId) >= player.maxBombs) {
       return false;
     }
 
@@ -306,6 +353,7 @@ export class GameEngine {
       col: bombCol,
       row: bombRow,
       ownerId: playerId,
+      range: player.range,
       timer,
     };
 
@@ -345,8 +393,12 @@ export class GameEngine {
     this.broadcast({
       type: 'GAME_OVER',
       winnerId: survivors[0]?.playerId ?? null,
-      scores: players.map(({ playerId, score }) => ({ playerId, score })),
+      scores: this.scores(),
     });
+  }
+
+  private scores(): PlayerScore[] {
+    return Array.from(this.players.values()).map(({ playerId, score }) => ({ playerId, score }));
   }
 
   private countBombs(ownerId: string): number {
@@ -362,10 +414,38 @@ export class GameEngine {
     return false;
   }
 
+  /**
+   * Fait exploser une bombe, et aussitôt celles que son souffle touche, de proche en proche. La fin
+   * de la partie se décide après la dernière : toute la chaîne compte comme un seul instant.
+   */
   private explodeBomb(bombId: string): void {
-    const bomb = this.bombs.get(bombId);
-    if (!bomb) return;
+    const chain = [bombId];
+    const destroyedBricks: Cell[] = [];
+    for (const id of chain) {
+      const explosion = this.detonate(id);
+      if (!explosion) continue;
+      destroyedBricks.push(...explosion.destroyedBricks);
+      for (const other of this.bombs.values()) {
+        if (
+          explosion.affectedCells.some(({ col, row }) => col === other.col && row === other.row)
+        ) {
+          chain.push(other.bombId);
+        }
+      }
+    }
 
+    this.checkGameOver();
+    if (this.currentPhase === 'playing') {
+      this.dropBonuses(destroyedBricks);
+    }
+  }
+
+  /** Applique et diffuse l'explosion d'une seule bombe. @returns `null` si elle a déjà explosé. */
+  private detonate(bombId: string): { affectedCells: Cell[]; destroyedBricks: Cell[] } | null {
+    const bomb = this.bombs.get(bombId);
+    if (!bomb) return null;
+
+    clearTimeout(bomb.timer);
     this.bombs.delete(bombId);
 
     const dirs = [
@@ -375,16 +455,14 @@ export class GameEngine {
       [-1, 0],
     ];
 
-    const affectedCells: { col: number; row: number }[] = [{ col: bomb.col, row: bomb.row }];
-    const destroyedBricks: { col: number; row: number }[] = [];
+    const affectedCells: Cell[] = [{ col: bomb.col, row: bomb.row }];
+    const destroyedBricks: Cell[] = [];
     // Une bombe posée avant la fin explose quand même, mais ne change plus le résultat.
     const isPlaying = this.currentPhase === 'playing';
     const owner = isPlaying ? this.players.get(bomb.ownerId) : undefined;
 
-    // Portée de la bombe (2 cases)
-    const range = 2;
     for (const d of dirs) {
-      for (let step = 1; step <= range; step++) {
+      for (let step = 1; step <= bomb.range; step++) {
         const nr = bomb.row + (d[0] ?? 0) * step;
         const nc = bomb.col + (d[1] ?? 0) * step;
 
@@ -393,21 +471,21 @@ export class GameEngine {
         }
 
         const cell = this.map[nr]?.[nc];
-        if (cell === 1) {
+        if (cell === CELL_WALL) {
           // Mur incassable bloque le souffle
           break;
         }
 
         affectedCells.push({ col: nc, row: nr });
 
-        if (cell === 2) {
+        if (cell === CELL_BRICK) {
           // Brique détruite par l'explosion
           if (this.map[nr]) {
-            this.map[nr][nc] = 0;
+            this.map[nr][nc] = CELL_FLOOR;
           }
           destroyedBricks.push({ col: nc, row: nr });
           if (owner) {
-            owner.score += 50;
+            owner.score += BRICK_SCORE;
           }
           break; // Le souffle s'arrête à la première brique détruite
         }
@@ -418,12 +496,14 @@ export class GameEngine {
     const eliminatedPlayers: string[] = [];
     for (const player of this.players.values()) {
       if (isPlaying && player.alive) {
-        const isHit = affectedCells.some((cell) => cell.col === player.col && cell.row === player.row);
+        const isHit = affectedCells.some(
+          (cell) => cell.col === player.col && cell.row === player.row,
+        );
         if (isHit) {
           player.alive = false;
           eliminatedPlayers.push(player.playerId);
           if (owner && owner.playerId !== player.playerId) {
-            owner.score += 200;
+            owner.score += ELIMINATION_SCORE;
           }
         }
       }
@@ -438,8 +518,17 @@ export class GameEngine {
       affectedCells,
       destroyedBricks,
       eliminatedPlayers,
+      scores: this.scores(),
     });
+    return { affectedCells, destroyedBricks };
+  }
 
-    this.checkGameOver();
+  private dropBonuses(destroyedBricks: Cell[]): void {
+    for (const { col, row } of destroyedBricks) {
+      const bonus = this.bonuses.drop(col, row);
+      if (bonus) {
+        this.broadcast({ type: 'BONUS_SPAWNED', ...bonus });
+      }
+    }
   }
 }

@@ -43,12 +43,27 @@ describe('HelpPanel', () => {
     expect(isOpen()).toBe(true);
   });
 
-  it('un bouton d’ouverture ne le referme pas', () => {
+  it('se referme avec le bouton qui l’a ouvert', () => {
     const { openFromLogin, isOpen } = setup();
 
     openFromLogin.click();
     openFromLogin.click();
 
+    expect(isOpen()).toBe(false);
+  });
+
+  it('se ferme avec Échap, et seulement avec cette touche', () => {
+    const { openFromGame, isOpen } = setup();
+    const press = (key: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    openFromGame.click();
+
+    press('ArrowUp');
     expect(isOpen()).toBe(true);
+
+    press('Escape');
+    expect(isOpen()).toBe(false);
+
+    press('Escape');
+    expect(isOpen()).toBe(false);
   });
 });

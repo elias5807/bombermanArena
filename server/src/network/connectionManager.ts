@@ -99,6 +99,9 @@ export function startConnectionManager(
 ): Server {
   const server = createServer(servePage ?? ((_request, response) => response.writeHead(404).end()));
   const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE_BYTES });
+  // `ws` répète ici les erreurs de `server`. Sans écouteur, Node s'arrêterait avant que l'appelant,
+  // qui écoute `server`, puisse les expliquer.
+  wss.on('error', () => {});
 
   const responsive = new WeakSet<WebSocket>();
   const heartbeat = setInterval(() => {
@@ -157,7 +160,7 @@ export function startConnectionManager(
         visibility,
         inviteUrl: inviteUrl(code),
       });
-      room.engine.addPlayer(socket, playerName, seat.playerId);
+      room.engine.addPlayer(send, playerName, seat.playerId);
       if (previous) {
         rooms.discardIfEmpty(previous.room);
       }
@@ -167,7 +170,7 @@ export function startConnectionManager(
     // Sans écouteur, Node arrête tout le serveur dès qu'un client envoie une trame invalide.
     // `ws` ferme ensuite la connexion : le départ du joueur est traité par `close`.
     socket.on('error', (error) => {
-      console.warn('Erreur sur la connexion d\'un joueur :', error.message);
+      console.warn("Erreur sur la connexion d'un joueur :", error.message);
     });
 
     socket.on('message', (data) => {
@@ -231,7 +234,7 @@ export function startConnectionManager(
     });
 
     socket.on('close', () => {
-      console.log('Un joueur s\'est déconnecté');
+      console.log("Un joueur s'est déconnecté");
       if (seat) {
         seat.room.engine.removePlayer(seat.playerId);
         rooms.discardIfEmpty(seat.room);

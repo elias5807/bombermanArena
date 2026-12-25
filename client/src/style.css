@@ -251,6 +251,45 @@ body::before {
   display: none;
 }
 
+/* Choix du serveur, dans l'application de bureau */
+.server-address {
+  width: 100%;
+  max-width: 400px;
+  margin-bottom: 15px;
+}
+.server-address summary {
+  cursor: pointer;
+  text-align: center;
+}
+.server-address label {
+  display: block;
+  margin: 10px 0 5px;
+  font-weight: bold;
+}
+.server-row {
+  display: flex;
+  gap: 8px;
+}
+.server-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1rem;
+}
+.server-row .btn {
+  width: auto;
+  margin-bottom: 0;
+}
+.server-address p {
+  margin: 5px 0 0;
+  font-weight: bold;
+}
+
 /* Héberger ou rejoindre */
 .room-actions {
   width: 100%;
