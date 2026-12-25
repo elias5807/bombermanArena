@@ -12,7 +12,8 @@
     "lint": "npm run lint --workspaces",
     "format": "npm run format --workspaces",
     "format:check": "npm run format:check --workspaces",
-    "test": "npm test --workspaces"
+    "test": "npm test --workspaces",
+    "test:coverage": "npm run test:coverage --workspaces --if-present"
   },
   "engines": {
     "node": ">=22.12"
@@ -21,6 +22,7 @@
     "@types/node": "^24.0.0",
     "@typescript-eslint/eslint-plugin": "^8.70.1",
     "@typescript-eslint/parser": "^8.70.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^8.57.1",
     "eslint-config-prettier": "^10.1.8",
     "prettier": "^3.9.9",
