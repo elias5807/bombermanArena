@@ -192,8 +192,9 @@ npm run typecheck
 # Compilation de l'ensemble du monorepo
 npm run build
 
-# Analyse statique du code (linter)
-npm run lint --workspace=@bomberman-area/client
+# Analyse statique (ESLint) et format (Prettier) de tous les workspaces
+npm run lint --workspaces
+npm run format:check --workspaces
 ```
 
 ---
@@ -215,6 +216,7 @@ Le projet suit des règles de contribution et de qualité de code strictes. Merc
   npm run typecheck
   npm test --workspaces
   npm run build --workspaces
-  npm run lint --workspace=@bomberman-area/client
+  npm run lint --workspaces
+  npm run format:check --workspaces
   ```
 - **Releases** : Lorsque `develop` est stabilisée, une PR vers `main` est effectuée avec la pose d'un **tag Git** (`vX.Y.Z`).

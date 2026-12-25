@@ -51,7 +51,9 @@ describe('servePage', () => {
   });
 
   it('ne garde longtemps en cache que les fichiers au nom unique', async () => {
-    expect((await get('/assets/index-Bx3k9_aQ.js')).headers['cache-control']).toContain('immutable');
+    expect((await get('/assets/index-Bx3k9_aQ.js')).headers['cache-control']).toContain(
+      'immutable',
+    );
     expect((await get('/assets/sprites/sol.png')).headers['cache-control']).toBe('no-cache');
   });
 

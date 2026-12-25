@@ -167,7 +167,7 @@ export function startConnectionManager(
     // Sans écouteur, Node arrête tout le serveur dès qu'un client envoie une trame invalide.
     // `ws` ferme ensuite la connexion : le départ du joueur est traité par `close`.
     socket.on('error', (error) => {
-      console.warn('Erreur sur la connexion d\'un joueur :', error.message);
+      console.warn("Erreur sur la connexion d'un joueur :", error.message);
     });
 
     socket.on('message', (data) => {
@@ -231,7 +231,7 @@ export function startConnectionManager(
     });
 
     socket.on('close', () => {
-      console.log('Un joueur s\'est déconnecté');
+      console.log("Un joueur s'est déconnecté");
       if (seat) {
         seat.room.engine.removePlayer(seat.playerId);
         rooms.discardIfEmpty(seat.room);

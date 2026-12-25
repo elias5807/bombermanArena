@@ -168,7 +168,9 @@ describe('startConnectionManager', () => {
       const client = await connect();
       const closed = new Promise<number>((resolve) => client.once('close', resolve));
 
-      client.send(JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'A'.repeat(2000), code: room.code }));
+      client.send(
+        JSON.stringify({ type: 'JOIN_LOBBY', playerName: 'A'.repeat(2000), code: room.code }),
+      );
 
       expect(await closed).toBe(1009);
     });
@@ -286,7 +288,7 @@ describe('startConnectionManager', () => {
       expect(engine.getPlayer(playerId)).toBeUndefined();
     });
 
-    it("annonce le nouvel identifiant au client, qui en a besoin pour jouer", async () => {
+    it('annonce le nouvel identifiant au client, qui en a besoin pour jouer', async () => {
       const { client, playerId } = await join('Alice');
       const received: { type: string; playerId?: string }[] = [];
       client.on('message', (data) => received.push(JSON.parse(data.toString())));
@@ -392,7 +394,9 @@ describe('startConnectionManager', () => {
       const visitor = await connect();
 
       expect(engine.phase).toBe('playing');
-      expect(await ask(visitor, { type: 'LIST_ROOMS' })).toEqual([{ type: 'ROOM_LIST', rooms: [] }]);
+      expect(await ask(visitor, { type: 'LIST_ROOMS' })).toEqual([
+        { type: 'ROOM_LIST', rooms: [] },
+      ]);
     });
 
     it('rejoint une partie privée avec son code, même en minuscules', async () => {
@@ -412,9 +416,9 @@ describe('startConnectionManager', () => {
     it('refuse un code inconnu', async () => {
       const client = await connect();
 
-      expect(
-        await ask(client, { type: 'JOIN_LOBBY', playerName: 'Bob', code: 'ZZZZZ' }),
-      ).toEqual([{ type: 'JOIN_REJECTED', reason: 'room_not_found' }]);
+      expect(await ask(client, { type: 'JOIN_LOBBY', playerName: 'Bob', code: 'ZZZZZ' })).toEqual([
+        { type: 'JOIN_REJECTED', reason: 'room_not_found' },
+      ]);
     });
 
     it('deux parties ne se voient pas : ni joueurs, ni lancement', async () => {

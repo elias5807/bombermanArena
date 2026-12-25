@@ -418,7 +418,9 @@ export class GameEngine {
     const eliminatedPlayers: string[] = [];
     for (const player of this.players.values()) {
       if (isPlaying && player.alive) {
-        const isHit = affectedCells.some((cell) => cell.col === player.col && cell.row === player.row);
+        const isHit = affectedCells.some(
+          (cell) => cell.col === player.col && cell.row === player.row,
+        );
         if (isHit) {
           player.alive = false;
           eliminatedPlayers.push(player.playerId);
