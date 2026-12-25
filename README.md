@@ -84,7 +84,7 @@ Depuis la **racine du projet** :
 ```bash
 docker compose up --build
 ```
-Le jeu s'ouvre sur `http://localhost:3000`. Un conteneur ne connaît pas l'adresse du PC : pour obtenir des liens d'invitation, la donner avec `PUBLIC_URL` (par exemple `http://192.168.1.20:3000`). `PORT_HTTP` change le port publié.
+Le conteneur ne contient que le serveur, sur `ws://localhost:3000` : lancez le client à part (voir « Démarrer le Client »). Pour jouer à plusieurs depuis un navigateur, utilisez plutôt `start.bat`. `PORT_HTTP` change le port publié.
 
 L'image reprend les principes de celle de Fumovolution : construction en deux étapes, utilisateur sans privilège, système de fichiers en lecture seule et contrôle de santé sur `/sante`.
 

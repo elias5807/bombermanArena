@@ -34,7 +34,7 @@ npm test --workspaces
 | N° | Étapes | Résultat attendu | Résultat |
 |---|---|---|---|
 | M1 | Cloner le projet, lancer `start.bat` | Le serveur démarre et le jeu s'ouvre sur `http://localhost:3000` | À faire |
-| M2 | Lancer `docker compose up --build`, connecter un client | Le client rejoint le salon | OK (A) |
+| M2 | Lancer `docker compose up --build`, connecter un client | Le client rejoint une partie | OK (A) |
 | M3 | Connecter 2 joueurs, lancer la partie | Les deux voient la même carte | OK (A) |
 | M4 | Garder une flèche enfoncée | Le personnage avance sans à-coups | OK (A) |
 | M5 | Poser une bombe, puis une autre avant l'explosion | La seconde est refusée | OK (A) |
