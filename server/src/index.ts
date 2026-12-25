@@ -21,7 +21,8 @@ function pageUrl(port: number): string | null {
   return hasPage ? `http://${address}:${port}` : null;
 }
 
-const server = startConnectionManager(PORT, { servePage: servePage(CLIENT_DIR), pageUrl });
+/** Exporté pour que les tests puissent l’arrêter. */
+export const server = startConnectionManager(PORT, { servePage: servePage(CLIENT_DIR), pageUrl });
 
 server.on('error', (error: NodeJS.ErrnoException) => {
   console.error(
