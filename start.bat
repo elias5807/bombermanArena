@@ -13,7 +13,15 @@ cd /d "%~dp0"
 where node >nul 2>nul
 if %errorlevel% neq 0 (
     echo [ERREUR] Node.js n'est pas installe ou pas present dans le PATH.
-    echo Veuillez installer Node.js 20+ pour lancer le jeu.
+    echo Installez Node.js 22.12 ou plus recent : https://nodejs.org
+    pause
+    exit /b 1
+)
+node -e "const [a, b] = process.versions.node.split('.').map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)"
+if errorlevel 1 (
+    echo [ERREUR] Votre version de Node.js est trop ancienne :
+    node --version
+    echo Installez Node.js 22.12 ou plus recent : https://nodejs.org
     pause
     exit /b 1
 )
